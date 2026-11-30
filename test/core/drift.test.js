@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { driftOf, rungFor, nextRung, inChosenWindow, signalLine } from '../../src/core/drift.js';
+import { driftOf, rungFor, nextRung, signalLine } from '../../src/core/drift.js';
 import { RECUR_MINUTES } from '../../src/core/vocabulary.js';
 
 const LIMITS = { chain: 4, dwell: 20, returns: 5, hops: 4 };
@@ -26,35 +26,27 @@ test('rungs arrive at 1×, 1.5× and 2×', () => {
 });
 
 test('a rung shows when drift climbs to it, once', () => {
-  let r = nextRung({ drift: 1, memory: none, now: T0, chosenUntil: 0 });
+  let r = nextRung({ drift: 1, memory: none, now: T0 });
   assert.equal(r.show, 'whisper');
-  r = nextRung({ drift: 1.25, memory: r.memory, now: T0 + MIN, chosenUntil: 0 });
+  r = nextRung({ drift: 1.25, memory: r.memory, now: T0 + MIN });
   assert.equal(r.show, null, 'no second whisper a minute later');
-  r = nextRung({ drift: 1.5, memory: r.memory, now: T0 + 2 * MIN, chosenUntil: 0 });
+  r = nextRung({ drift: 1.5, memory: r.memory, now: T0 + 2 * MIN });
   assert.equal(r.show, 'veil');
-  r = nextRung({ drift: 2, memory: r.memory, now: T0 + 2 * MIN + 1, chosenUntil: 0 });
+  r = nextRung({ drift: 2, memory: r.memory, now: T0 + 2 * MIN + 1 });
   assert.equal(r.show, 'pause', 'climbing shows at once, no recur wait');
 });
 
 test('a rung recurs while drift holds there', () => {
   const memory = { rung: 'veil', at: T0 };
-  assert.equal(nextRung({ drift: 1.6, memory, now: T0 + RECUR_MINUTES * MIN - 1, chosenUntil: 0 }).show, null);
-  assert.equal(nextRung({ drift: 1.6, memory, now: T0 + RECUR_MINUTES * MIN, chosenUntil: 0 }).show, 'veil');
+  assert.equal(nextRung({ drift: 1.6, memory, now: T0 + RECUR_MINUTES * MIN - 1 }).show, null);
+  assert.equal(nextRung({ drift: 1.6, memory, now: T0 + RECUR_MINUTES * MIN }).show, 'veil');
 });
 
 test('falling below the limit forgets the rung; falling one rung keeps the lower', () => {
   const memory = { rung: 'veil', at: T0 };
-  assert.deepEqual(nextRung({ drift: 0.5, memory, now: T0 + 1, chosenUntil: 0 }), { show: null, memory: none });
-  const fell = nextRung({ drift: 1.2, memory, now: T0 + 1, chosenUntil: 0 });
+  assert.deepEqual(nextRung({ drift: 0.5, memory, now: T0 + 1 }), { show: null, memory: none });
+  const fell = nextRung({ drift: 1.2, memory, now: T0 + 1 });
   assert.deepEqual(fell, { show: null, memory: { rung: 'whisper', at: T0 } });
-});
-
-test('a chosen window silences every rung until it ends', () => {
-  const until = T0 + 15 * MIN;
-  assert.equal(inChosenWindow(until, T0), true);
-  assert.equal(inChosenWindow(until, until), false);
-  assert.equal(nextRung({ drift: 3, memory: none, now: T0, chosenUntil: until }).show, null);
-  assert.equal(nextRung({ drift: 3, memory: none, now: until, chosenUntil: until }).show, 'pause');
 });
 
 test('signal lines read as plain speech', () => {

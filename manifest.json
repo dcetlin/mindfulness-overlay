@@ -15,16 +15,19 @@
     "https://*.twitter.com/*"
   ],
   "optional_host_permissions": ["https://*/*"],
+  "web_accessible_resources": [
+    { "resources": ["src/overlay/overlay.css"], "matches": ["https://*/*"], "use_dynamic_url": true }
+  ],
   "action": {
     "default_title": "Mindfulness Overlay",
-    "default_popup": "src/popup/popup.html",
+    "default_popup": "src/shell/popup/popup.html",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png"
     }
   },
   "options_ui": {
-    "page": "src/options/options.html",
+    "page": "src/shell/options/options.html",
     "open_in_tab": true
   },
   "icons": {

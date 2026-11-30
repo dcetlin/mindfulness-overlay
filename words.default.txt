@@ -32,3 +32,12 @@ Close the lid. Go outside. Ten minutes, no phone.
 
 # journal
 What were you hoping to feel?
+
+# choose
+Breathe. Now choose.
+
+# thanks
+Thank you.
+
+# leave
+Go well.

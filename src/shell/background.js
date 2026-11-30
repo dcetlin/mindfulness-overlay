@@ -8,21 +8,24 @@
 //   minute alarm    ─┘                        └─> storage
 //
 // Listeners are registered at the top level, so they survive the worker
-// being stopped and woken. State lives in chrome.storage (see store.js).
+// being stopped and woken. State lives in chrome.storage, reached only
+// through store.js.
 
 import { toSighting, pageKey } from '../core/sighting.js';
-import { onTabPage, onTabAttention, onTick, onTabClosed, onPractice, onChosenWindow, decide, anyAttending } from '../core/attention.js';
-import { cueFor } from '../core/cue.js';
+import { onTabPage, onTabAttention, onTick, onTabClosed, onPractice, onChosenWindow, rungDue, anyAttending } from '../core/state.js';
+import { cueFor, MESSAGE } from '../core/cue.js';
 import { mergeWords } from '../core/words.js';
 import { PRACTICES } from '../core/vocabulary.js';
-import { loadSettings, loadAttention, saveAttention, pageSalt, serially } from './store.js';
+import {
+  loadSettings, loadCoreState, saveCoreState, loadRotation, saveRotation, addJournalLine, pageSalt, onStoreChange, serially,
+} from './store.js';
 import { readWordsSources } from './words.js';
 import { registerSites } from './sites.js';
 
-/** @typedef {import('../core/vocabulary.js').Settings} Settings */
+/** @typedef {import('../core/settings.js').Settings} Settings */
 /** @typedef {import('../core/vocabulary.js').Rung} Rung */
 /** @typedef {import('../core/vocabulary.js').Signal} Signal */
-/** @typedef {import('../core/attention.js').AttentionState} AttentionState */
+/** @typedef {import('../core/state.js').CoreState} CoreState */
 
 const DWELL_ALARM = 'dwell';
 const JOURNAL_LINE_MAX = 2000;
@@ -35,8 +38,7 @@ chrome.runtime.onStartup.addListener(() => step(syncSites));
 chrome.permissions.onAdded.addListener(() => step(syncSites));
 chrome.permissions.onRemoved.addListener(() => step(syncSites));
 
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local') return;
+onStoreChange((changes) => {
   if (changes.settings && sitesChanged(changes.settings)) step(syncSites);
 });
 
@@ -55,13 +57,13 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const tabId = sender.tab?.id;
   switch (message?.type) {
-    case 'attention':
+    case MESSAGE.attention:
       if (tabId != null && sender.url) step(() => attend(tabId, sender.url, !!message.attending));
       return false;
-    case 'practice':
+    case MESSAGE.practice:
       step(() => practice(message, tabId));
       return false;
-    case 'chosen-window':
+    case MESSAGE.chosenWindow:
       step(() => chooseWindow(message.minutes)).then(reply);
       return true;
     default:
@@ -136,16 +138,16 @@ async function chooseWindow(minutes) {
 // ── plumbing ─────────────────────────────────────────────────────────────
 
 /**
- * Load attention state, apply one change, decide any rungs now due, save,
+ * Load the core state, apply one change, find any rungs now due, save,
  * and keep the dwell alarm running only while something has attention.
  * A change that leaves the state as it was (a tab that was never watched
  * closing, say) writes nothing to storage.
- * @param {(state: AttentionState) => { state: AttentionState, due?: Array<[number, string]> }} change
+ * @param {(state: CoreState) => { state: CoreState, due?: Array<[number, string]> }} change
  * @param {Settings} [known]
  */
 async function update(change, known) {
   const now = Date.now();
-  const before = await loadAttention();
+  const before = await loadCoreState();
   let { state, due = [] } = change(before);
   // Unchanged state writes nothing, but the alarm still follows it: after a
   // browser restart an old alarm can outlive the session's tabs.
@@ -155,14 +157,14 @@ async function update(change, known) {
   if (due.length) {
     const settings = known ?? (await loadSettings());
     for (const [tabId, site] of due) {
-      const d = decide(state, site, settings.limits, now);
+      const d = rungDue(state, site, settings.limits, now);
       state = d.state;
       if (d.show) cues.push([tabId, d.show, d.signal, d.value]);
     }
-    await saveAttention(state);
+    await saveCoreState(state);
     for (const [tabId, rung, signal, value] of cues) await sendCue(tabId, rung, signal, value, settings);
   } else {
-    await saveAttention(state);
+    await saveCoreState(state);
   }
   await keepDwellAlarm(anyAttending(state));
 }
@@ -170,11 +172,10 @@ async function update(change, known) {
 /** @param {number} tabId @param {Rung} rung @param {Signal} signal @param {number} value @param {Settings} settings */
 async function sendCue(tabId, rung, signal, value, settings) {
   const words = mergeWords(await readWordsSources()).words;
-  const { rotation: last = {} } = await chrome.storage.local.get('rotation');
-  const { cue, rotation } = cueFor({ rung, signal, value, words, rotation: last, settings });
-  await chrome.storage.local.set({ rotation });
+  const { cue, rotation } = cueFor({ rung, signal, value, words, rotation: await loadRotation(), settings });
+  await saveRotation(rotation);
   /** @type {import('../core/cue.js').Message} */
-  const message = { type: 'cue', cue };
+  const message = { type: MESSAGE.cue, cue };
   await chrome.tabs.sendMessage(tabId, message).catch(() => {});
 }
 
@@ -189,8 +190,7 @@ async function keepDwellAlarm(on) {
 async function keepJournalLine(line) {
   const text = typeof line === 'string' ? line.trim().slice(0, JOURNAL_LINE_MAX) : '';
   if (!text) return;
-  const { journal = [] } = await chrome.storage.local.get('journal');
-  await chrome.storage.local.set({ journal: [...journal, { at: Date.now(), line: text }] });
+  await addJournalLine({ at: Date.now(), line: text });
 }
 
 async function syncSites() {

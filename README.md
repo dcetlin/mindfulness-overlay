@@ -44,7 +44,15 @@ Nothing locks. Each rung costs a little more to pass: nothing, a few seconds, on
 
 ## Your words
 
-The overlay speaks from seven groups: `whisper`, `veil`, `pause`, `breath`, `posture`, `walk`, `journal`. The format is plain text, one phrase per line under `# group` headings. Lines before the first heading are ignored. No line repeats twice running.
+The overlay speaks from ten groups:
+
+- the rungs: `whisper`, `veil`, `pause`
+- the practices: `breath`, `posture`, `walk`, `journal`
+- the overlay's own moments: `choose` (after the held breath), `thanks` (after a practice) and `leave` (walking, or stepping away)
+
+The format is plain text, one phrase per line under `# group` headings. Lines before the first heading are ignored. No line repeats twice running.
+
+The practices' labels and hints on the veil ("Breath hold · one long hold") are fixed text, not words. So is the note under `leave` when the tab stays veiled.
 
 ```text
 # whisper
@@ -84,7 +92,7 @@ Kept in `chrome.storage.local`, on this computer only:
 - the rung last shown per site and when; the end of any chosen window
 - your settings, your words edits, which line each group used last, and your journal lines
 
-Kept in `chrome.storage.session` (memory, gone when the browser closes): for each open watched tab, the site, the kind of page (watch, search or feed), whether it has your attention, and an eight-character hash used to tell one video from the next. The hash is salted with a random value made fresh each browser session, so a guessed video or search can't be checked against it.
+Kept in `chrome.storage.session` (memory, gone when the browser closes): for each open watched tab, the site, the kind of page (an item such as a video or a post, a search, or a feed), whether it has your attention, and an eight-character hash used to tell one video from the next. The hash is salted with a random value made fresh each browser session, so a guessed video or search can't be checked against it.
 
 Never recorded: page titles, page text, anything you type on a page, full addresses, video ids, search terms. The address of a page is reduced to *site + kind of page* in one function (`src/core/sighting.js`) and goes no further. There are no network requests, no remote code and no web fonts; text uses the system's fonts.
 
@@ -98,68 +106,82 @@ Never recorded: page titles, page text, anything you type on a page, full addres
 | Host access to `youtube.com`, `x.com`, `twitter.com` (https) | To show the overlay there and see those tabs change page, including in-page navigation. |
 | Optional host access (`https://*/*`) | Asked per site, only when you add one to the watched list. |
 
+One packaged file is web-accessible: `src/overlay/overlay.css`, so the page script can read the overlay's look into its closed shadow root. Chrome serves it at a random address made fresh each browser session (`use_dynamic_url`), so a page can't probe for the extension by it.
+
 There is no `tabs`, `history`, `webNavigation` or `<all_urls>` permission. Page changes, including YouTube's and X's in-page navigation, come from `tabs.onUpdated`, which reports the address only for sites the extension has host access to.
 
 ## How it's built
 
-Plain ES modules with JSDoc types. The **core** is pure and browser-agnostic: it never calls `chrome.*` and runs under `node --test`. The **shell** adapts `chrome.*` to it. Two gates, both in the core. Inbound, `sighting.js` reduces a URL to a **sighting** (site + kind of page), and nothing past it sees the URL. Outbound, `cue.js` names what crosses to the page: a **cue** (the rung, its words, the signal line, the pause settings) and back, a **choice** (a practice taken, a chosen window). The overlay is DOM only, in a closed Shadow DOM, so the look is browser-agnostic too.
+Plain ES modules with JSDoc types, no build step. Each folder under `src/` names what its code may touch, and a test holds it to that:
+
+- **core**: pure and browser-agnostic. It never calls `chrome.*` or the DOM, and runs under `node --test`.
+- **overlay**: the look, DOM only, in a closed Shadow DOM, so it is browser-agnostic too.
+- **shell**: everything that calls `chrome.*`: the service worker, the page script, the options page and the popup. Of these, only `store.js` touches storage.
+
+Two gates, both in the core. Inbound, `sighting.js` reduces a URL to a **sighting** (site + kind of page), and nothing past it sees the URL. Outbound, `cue.js` names every message that crosses between page and shell. To the page goes a **cue**: the rung, its words, the signal line and the pause settings. Back comes a **choice**: a practice taken, or a chosen window. A **dismissal** (keep watching, back on purpose) stays in the page.
+
+[`docs/design.md`](docs/design.md) has how it works at the human level and at the code level, with every arrow traced to a line, and how the structure holds Christopher Alexander's fifteen properties.
 
 ```mermaid
 flowchart LR
-  subgraph tab["watched tab (content script)"]
+  subgraph tab["watched tab (content scripts)"]
     page["shell/page.js<br/>attention, choices"]
-    overlay["overlay/overlay.js<br/>whisper · veil · pause"]
+    overlay["overlay/<br/>whisper · veil · pause"]
   end
   subgraph shell["shell (chrome.*)"]
-    bg["shell/background.js<br/>service worker"]
-    store["shell/store.js"]
-    sites["shell/sites.js"]
-    wsrc["shell/words.js"]
+    bg["background.js<br/>service worker"]
+    store["store.js<br/>the only way into storage"]
+    sites["sites.js"]
+    wsrc["words.js"]
+    ui["options/ · popup/"]
   end
   subgraph core["core (pure, node --test)"]
     sighting["sighting.js<br/>URL to site + kind"]
-    cue["cue.js<br/>cue, choice"]
-    attention["attention.js"]
+    cue["cue.js<br/>cue, choice, messages"]
+    state["state.js<br/>CoreState, rung due"]
     signals["signals.js"]
     drift["drift.js"]
     words["words.js"]
+    settings["settings.js"]
     vocab["vocabulary.js"]
   end
-  ui["options/ · popup/"]
   page -- "attention, choice" --> bg
   bg -- "cue" --> page
   page --> overlay
-  bg --> sighting & attention & cue & words & vocab
+  bg --> sighting & state & cue & words & vocab
   bg --> store & sites & wsrc
-  store --> attention & vocab
-  sites --> sighting
-  attention --> signals & drift
-  cue --> words & drift
-  signals & drift & words --> vocab
-  ui --> vocab & sighting & drift & words & wsrc
+  ui --> store & sites & wsrc & sighting & settings & words & state & cue
   ui -- "chosen window" --> bg
+  wsrc --> store
+  store --> state & settings
+  state --> signals & drift
+  cue --> words & drift
+  settings --> sighting
+  signals & drift & words & cue & settings --> vocab
 ```
 
 | Path | What it holds |
 |---|---|
-| `src/core/vocabulary.js` | The names (signals, rungs, practices), defaults and settings validation |
-| `src/core/sighting.js` | The inbound gate: URL to site + kind of page |
-| `src/core/cue.js` | The outbound gate: what a cue holds, the messages page and shell trade |
+| `src/core/vocabulary.js` | The names: signals, rungs, practices, moments, and their constants |
+| `src/core/settings.js` | What a person tunes: defaults, bounds, validation |
+| `src/core/sighting.js` | The inbound gate: URL (or a typed site) to site + kind of page |
+| `src/core/cue.js` | The outbound gate: what a cue holds, every message page and shell trade |
+| `src/core/state.js` | `CoreState`: watched tabs and their attention, turned into signals per site; when a rung is due |
 | `src/core/signals.js` | Signal accounting for one site: chain, dwell, returns, hops, rest |
-| `src/core/drift.js` | Drift, rung selection, recurrence, the chosen window, signal lines |
-| `src/core/attention.js` | Watched tabs and their attention, turned into signals per site; when a rung is due |
+| `src/core/drift.js` | Drift, rung selection, recurrence, signal lines |
 | `src/core/words.js` | Words parsing, precedence and no-repeat rotation |
-| `src/overlay/overlay.js` | The look and its interactions, DOM only |
+| `src/overlay/overlay.js`, `overlay.css` | The look and its interactions, DOM only |
 | `src/shell/background.js` | Service worker: listeners, the flow from event to cue |
 | `src/shell/page.js` | Content script: reports attention, shows cues, returns choices |
-| `src/shell/store.js`, `sites.js`, `words.js` | Storage, site registration, reading the words files |
-| `src/options/`, `src/popup/` | Settings page and toolbar popup |
+| `src/shell/store.js` | Storage, under the vocabulary's names; the only module that touches it |
+| `src/shell/sites.js`, `words.js` | Site registration and permissions; reading the words files |
+| `src/shell/options/`, `src/shell/popup/` | Settings page and toolbar popup |
 
 ## Tests
 
 ```sh
 npm install           # only for the end-to-end tests (Playwright)
-npm test              # core: drift, rungs, decay and reset, chosen window, words
+npm test              # core, store and structure: drift, rungs, decay and reset, chosen window, words, the gates and layers
 npx playwright install chromium
 npm run test:e2e      # the unpacked extension in headless Chromium
 ```

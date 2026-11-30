@@ -4,8 +4,8 @@
 //   whisper at 1×, veil at 1.5×, pause at 2×
 //
 // A rung is shown when drift first reaches it, and asks again every
-// RECUR_MINUTES while drift holds there. A chosen window keeps every rung
-// quiet until it ends.
+// RECUR_MINUTES while drift holds there. (Inside a chosen window drift
+// stays at zero, so no rung is due: see state.js.)
 
 import { SIGNALS, RUNGS, RUNG_AT, RECUR_MINUTES } from './vocabulary.js';
 
@@ -48,11 +48,10 @@ const height = (rung) => (rung ? RUNGS.indexOf(rung) + 1 : 0);
 
 /**
  * Decide whether to show a rung now.
- * @param {{ drift: number, memory: RungMemory, now: number, chosenUntil: number }} input
+ * @param {{ drift: number, memory: RungMemory, now: number }} input
  * @returns {{ show: Rung | null, memory: RungMemory }}
  */
-export function nextRung({ drift, memory, now, chosenUntil }) {
-  if (inChosenWindow(chosenUntil, now)) return { show: null, memory };
+export function nextRung({ drift, memory, now }) {
   const rung = rungFor(drift);
   if (!rung) return { show: null, memory: { rung: null, at: 0 } };
   const climbed = height(rung) > height(memory.rung);
@@ -61,14 +60,6 @@ export function nextRung({ drift, memory, now, chosenUntil }) {
   // Drift fell back to a lower rung: remember the lower one, but don't re-show it yet.
   if (height(rung) < height(memory.rung)) return { show: null, memory: { rung, at: memory.at } };
   return { show: null, memory };
-}
-
-/**
- * @param {number} chosenUntil  epoch ms when the chosen window ends (0 if none)
- * @param {number} now
- */
-export function inChosenWindow(chosenUntil, now) {
-  return chosenUntil > now;
 }
 
 /**

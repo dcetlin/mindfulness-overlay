@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startFixtureServer, launch, waitForRung, rungOf, spaGo, hasDialog, OVERLAY, EXTENSION_DIR } from './harness.js';
+import { startFixtureServer, launch, waitForRung, rungOf, spaGo, hasDialog, overlayInside, OVERLAY, EXTENSION_DIR } from './harness.js';
 
 const LIMITS = { chain: 2, dwell: 20, returns: 20, hops: 2 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -36,11 +36,14 @@ test('the chain climbs whisper, veil and pause; the held breath passes; back on 
   const { browser, page } = await open('https://www.youtube.com/');
   try {
     assert.deepEqual((await browser.scriptsRegistered()).sort(), ['https://*.twitter.com/*', 'https://*.x.com/*', 'https://*.youtube.com/*']);
+    // The overlay's own line after the hold comes from your words too.
+    await browser.editWords('# choose\nA choice of my own.\n');
 
     await spaGo(page, '/watch?v=1');
     await spaGo(page, '/watch?v=2');
     await waitForRung(page, 'whisper');
     assert.equal(await page.evaluate((sel) => document.querySelector(sel).shadowRoot, OVERLAY), null, 'shadow root is closed');
+    assert.equal((await overlayInside(page)).styled, true, 'overlay.css is read into the shadow root');
     assert.equal(await hasDialog(page), false, 'no idle dialog in the accessibility tree');
 
     await spaGo(page, '/watch?v=3');
@@ -73,6 +76,7 @@ test('the chain climbs whisper, veil and pause; the held breath passes; back on 
     await page.keyboard.down('Space');
     await waitForRung(page, 'pause', 'choice');
     await page.keyboard.up('Space');
+    assert.match((await overlayInside(page)).text, /^A choice of my own\. Step away Back, on purpose · 15 min$/);
     const passed = await browser.storage(['signals']);
     assert.equal(passed.signals['youtube.com'].chain, 0, 'a passed pause resets the signals');
 
@@ -82,6 +86,12 @@ test('the chain climbs whisper, veil and pause; the held breath passes; back on 
     await page.waitForSelector(`${OVERLAY}[data-rung=""]`, { state: 'attached' });
     const { chosenUntil } = await browser.storage(['chosenUntil']);
     assert.ok(chosenUntil > Date.now() + 14 * 60_000, 'a fifteen-minute chosen window is open');
+    const popup = await browser.context.newPage();
+    await popup.goto(`chrome-extension://${browser.id}/src/shell/popup/popup.html`);
+    await popup.waitForFunction(() => document.querySelector('#state')?.textContent);
+    assert.match(await popup.textContent('#state'), /^On purpose\. Quiet for 1[45] more minutes\.$/, 'the popup reads the window');
+    await popup.close();
+    await page.bringToFront();
 
     // Inside the chosen window, more videos bring nothing.
     for (let v = 5; v < 10; v++) await spaGo(page, `/watch?v=${v}`);
@@ -114,6 +124,7 @@ test('searches without settling veil on X, and a journal line is kept', async ()
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter'); // Done
     await waitForRung(page, 'veil', 'end');
+    assert.equal((await overlayInside(page)).text, 'Thank you.', 'the thanks line, from the placeholder words');
 
     for (let i = 0; i < 20; i++) {
       const { journal } = await browser.storage(['journal']);
@@ -125,6 +136,31 @@ test('searches without settling veil on X, and a journal line is kept', async ()
     assert.equal(journal[0].line, 'Looking for rest, finding noise.');
     assert.equal(signals['x.com'].hops, 0, 'a practice taken resets the signals');
     await page.waitForSelector(`${OVERLAY}[data-rung=""]`, { state: 'attached', timeout: 5000 });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('stepping away leaves the tab veiled, in your words, until you are back', async () => {
+  const { browser, page } = await open('https://www.youtube.com/', { limits: { ...LIMITS, chain: 1 } });
+  try {
+    await spaGo(page, '/watch?v=1');
+    await waitForRung(page, 'whisper');
+    await spaGo(page, '/watch?v=2'); // 2× the limit: the pause
+    await waitForRung(page, 'pause', 'hold');
+    await sleep(400); // the ring takes focus
+    await page.keyboard.down('Space');
+    await waitForRung(page, 'pause', 'choice');
+    await page.keyboard.up('Space');
+    await sleep(400); // "Step away" takes focus
+    await page.keyboard.press('Enter');
+    await waitForRung(page, 'pause', 'end');
+    assert.equal((await overlayInside(page)).text, "Go well. the tab will wait, veiled I'm back");
+    await sleep(4300); // "I'm back" waits before it can be pressed
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(`${OVERLAY}[data-rung=""]`, { state: 'attached', timeout: 5000 });
+    assert.equal(await page.evaluate(() => document.body.inert), false, 'the page is back');
   } finally {
     await browser.close();
   }
@@ -173,6 +209,28 @@ test('nothing runs on a site that is not watched', async () => {
     assert.equal(await browser.dwellAlarm(), false, 'but a stale dwell alarm is still cleared');
   } finally {
     await browser.close();
+  }
+});
+
+test('if the overlay\'s look cannot load, it draws nothing rather than an unstyled cover', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mo-e2e-ext-'));
+  for (const part of ['manifest.json', 'words.default.txt', 'src', 'icons']) cpSync(join(EXTENSION_DIR, part), join(dir, part), { recursive: true });
+  rmSync(join(dir, 'src/overlay/overlay.css'));
+  const browser = await launch(server.port, dir);
+  try {
+    await browser.settings({ limits: { ...LIMITS, chain: 1 }, holdSeconds: 3 });
+    for (let i = 0; i < 50 && !(await browser.scriptsRegistered()).length; i++) await sleep(100);
+    const page = await browser.context.newPage();
+    await page.goto('https://www.youtube.com/');
+    await sleep(500);
+    for (let v = 1; v < 4; v++) await spaGo(page, `/watch?v=${v}`);
+    await sleep(1500);
+    assert.ok((await browser.storage(['rungs'])).rungs['youtube.com'], 'a rung was due');
+    assert.equal(await rungOf(page), null, 'but no overlay was drawn');
+    assert.equal(await page.evaluate(() => document.body.inert), false, 'and the page stays usable');
+  } finally {
+    await browser.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

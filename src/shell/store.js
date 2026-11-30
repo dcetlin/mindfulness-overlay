@@ -1,48 +1,126 @@
-// The shell's memory: chrome.storage, under the vocabulary's names.
+// The shell's memory: chrome.storage, under the vocabulary's names. The only
+// way into storage; nothing else in the extension calls chrome.storage.
 //
 //   storage.local    settings, signals, rungs, chosenUntil, rotation, words, journal
 //   storage.session  tabs (where each watched tab is), pageSalt (cleared when the browser closes)
 //
+//   CoreState == signals + rungs + chosenUntil (local) + tabs (session)
+//
 // The service worker can stop between any two events, so nothing lives in a
 // variable that matters after the event that set it.
 
-import { normalizeSettings } from '../core/vocabulary.js';
-import { readState } from '../core/attention.js';
+import { normalizeSettings } from '../core/settings.js';
+import { readState } from '../core/state.js';
 
-/** @typedef {import('../core/attention.js').AttentionState} AttentionState */
-/** @typedef {import('../core/vocabulary.js').Settings} Settings */
+/** @typedef {import('../core/state.js').CoreState} CoreState */
+/** @typedef {import('../core/settings.js').Settings} Settings */
+/** @typedef {{ at: number, line: string }} JournalLine */
+
+const local = () => chrome.storage.local;
+const session = () => chrome.storage.session;
+
+// ── settings ─────────────────────────────────────────────────────────────
 
 /** @returns {Promise<Settings>} */
 export async function loadSettings() {
-  const { settings } = await chrome.storage.local.get('settings');
+  const { settings } = await local().get('settings');
   return normalizeSettings(settings);
 }
 
-/** @returns {Promise<AttentionState>} */
-export async function loadAttention() {
-  const [local, session] = await Promise.all([
-    chrome.storage.local.get(['signals', 'rungs', 'chosenUntil']),
-    chrome.storage.session.get('tabs'),
-  ]);
-  return readState({ ...local, tabs: session.tabs });
+/** @param {Settings} settings */
+export async function saveSettings(settings) {
+  await local().set({ settings: normalizeSettings(settings) });
 }
 
-/** @param {AttentionState} state */
-export async function saveAttention(state) {
-  const { tabs, ...rest } = state;
-  await Promise.all([chrome.storage.local.set(rest), chrome.storage.session.set({ tabs })]);
+// ── core state ───────────────────────────────────────────────────────────
+
+/** @returns {Promise<CoreState>} */
+export async function loadCoreState() {
+  const [l, s] = await Promise.all([local().get(['signals', 'rungs', 'chosenUntil']), session().get('tabs')]);
+  return readState({ ...l, tabs: s.tabs });
 }
+
+/** @param {CoreState} state */
+export async function saveCoreState(state) {
+  const { tabs, ...rest } = state;
+  await Promise.all([local().set(rest), session().set({ tabs })]);
+}
+
+/** When the chosen window ends (epoch ms), or 0. @returns {Promise<number>} */
+export async function loadChosenUntil() {
+  return readState(await local().get('chosenUntil')).chosenUntil;
+}
+
+// ── words ────────────────────────────────────────────────────────────────
+
+/** Which line each words group used last. @returns {Promise<Record<string, number>>} */
+export async function loadRotation() {
+  const { rotation } = await local().get('rotation');
+  return rotation && typeof rotation === 'object' ? rotation : {};
+}
+
+/** @param {Record<string, number>} rotation */
+export async function saveRotation(rotation) {
+  await local().set({ rotation });
+}
+
+/** Words saved on the options page, or null. @returns {Promise<string | null>} */
+export async function loadWordsEdits() {
+  const { words } = await local().get('words');
+  return typeof words === 'string' ? words : null;
+}
+
+/** @param {string} text */
+export async function saveWordsEdits(text) {
+  await local().set({ words: text });
+}
+
+export async function forgetWordsEdits() {
+  await local().remove('words');
+}
+
+// ── journal ──────────────────────────────────────────────────────────────
+
+/** @returns {Promise<JournalLine[]>} */
+export async function loadJournal() {
+  const { journal } = await local().get('journal');
+  return Array.isArray(journal) ? journal : [];
+}
+
+/** @param {JournalLine} entry */
+export async function addJournalLine(entry) {
+  await local().set({ journal: [...(await loadJournal()), entry] });
+}
+
+export async function clearJournal() {
+  await local().remove('journal');
+}
+
+// ── session ──────────────────────────────────────────────────────────────
 
 /**
  * A random salt for page keys, made once per browser session.
  * @returns {Promise<string>}
  */
 export async function pageSalt() {
-  const { pageSalt: salt } = await chrome.storage.session.get('pageSalt');
+  const { pageSalt: salt } = await session().get('pageSalt');
   if (typeof salt === 'string') return salt;
   const fresh = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-  await chrome.storage.session.set({ pageSalt: fresh });
+  await session().set({ pageSalt: fresh });
   return fresh;
+}
+
+// ── changes ──────────────────────────────────────────────────────────────
+
+/**
+ * Hear every change to stored keys, from either area, by key name (the two
+ * areas share no keys).
+ * @param {(changes: Record<string, chrome.storage.StorageChange>) => void} listener
+ */
+export function onStoreChange(listener) {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' || area === 'session') listener(changes);
+  });
 }
 
 /**

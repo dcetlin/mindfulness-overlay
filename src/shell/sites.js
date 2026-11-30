@@ -2,10 +2,19 @@
 // for exactly the sites in settings that have host permission, and nowhere
 // else. Pages outside them never load any of this extension's code.
 
-import { originFor } from '../core/sighting.js';
-
-const SCRIPT_ID = 'watch';
+const PAGE_SCRIPT_ID = 'page';
 const PAGE_SCRIPTS = ['src/overlay/overlay.js', 'src/shell/page.js'];
+
+/**
+ * The host permission and content-script match pattern for a watched site.
+ * "*." also matches the bare domain, so one pattern covers youtube.com,
+ * www.youtube.com and m.youtube.com.
+ * @param {string} site
+ * @returns {string}
+ */
+export function originFor(site) {
+  return `https://*.${site}/*`;
+}
 
 /**
  * @param {readonly string[]} sites
@@ -16,12 +25,13 @@ export async function registerSites(sites) {
   for (const site of sites) {
     if (await chrome.permissions.contains({ origins: [originFor(site)] })) granted.push(site);
   }
-  const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [SCRIPT_ID] });
-  if (existing.length) await chrome.scripting.unregisterContentScripts({ ids: [SCRIPT_ID] });
+  // Every registration is this one script's, whatever id an earlier version gave it.
+  const existing = await chrome.scripting.getRegisteredContentScripts();
+  if (existing.length) await chrome.scripting.unregisterContentScripts({ ids: existing.map((s) => s.id) });
   if (!granted.length) return granted;
   const matches = granted.map(originFor);
   await chrome.scripting.registerContentScripts([
-    { id: SCRIPT_ID, matches, js: PAGE_SCRIPTS, runAt: 'document_idle', allFrames: false, persistAcrossSessions: true },
+    { id: PAGE_SCRIPT_ID, matches, js: PAGE_SCRIPTS, runAt: 'document_idle', allFrames: false, persistAcrossSessions: true },
   ]);
   // Tabs already open on a watched site get the script now, not on next load.
   const tabs = await chrome.tabs.query({ url: matches });

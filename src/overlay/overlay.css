@@ -1,0 +1,80 @@
+/* The look of the overlay: whisper, veil, pause. Read into the closed
+   shadow root by overlay.js, so a site's CSS can't reach in and this can't
+   leak out.
+
+   .whisper        the line at the corner
+   .cover          the full-screen layer: .dim under a veil, .dark under a pause
+   .card           what sits on the cover
+   .waiting        a quiet button that can be pressed only after a wait
+   .ring           the breath hold */
+:host{
+  --surface:#ffffff; --ink:#1d2430; --muted:#5d6878; --line:#d5dae1;
+  --breath:#3d6f86; --dim:rgba(22,30,42,.55); --dark:rgba(14,20,30,.86);
+  --card:#f8fafb; --card-ink:#1d2430;
+  --deep-ink:#e9eef3; --deep-muted:#9fb0c0; --deep-breath:#8cc0d4;
+  --f-voice:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --f-body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:host{
+  --surface:#1a2029; --ink:#e3e7ec; --muted:#97a2b1; --line:#2c3441;
+  --breath:#8cc0d4; --dim:rgba(6,9,14,.6); --dark:rgba(4,6,10,.9);
+  --card:#1f2631; --card-ink:#e3e7ec;
+}}
+*{box-sizing:border-box}
+.whisper{position:fixed;left:20px;bottom:22px;max-width:min(70vw,560px);font:italic 19px/1.4 var(--f-voice);color:var(--ink);
+  background:color-mix(in srgb,var(--surface) 84%,transparent);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  padding:8px 14px;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.12);
+  opacity:0;transform:translateY(6px);transition:opacity 1.4s ease,transform 1.4s ease;pointer-events:none}
+.whisper.on{opacity:1;transform:none}
+.cover[hidden]{display:none}
+.cover{position:fixed;inset:0;display:grid;place-items:center;padding:20px;opacity:0;pointer-events:none;
+  transition:opacity .9s ease,background-color .9s ease,backdrop-filter .9s ease;font:15px/1.55 var(--f-body);color:var(--card-ink)}
+.cover.on{opacity:1;pointer-events:auto}
+.cover.dim{background:var(--dim);backdrop-filter:blur(2px) saturate(.35);-webkit-backdrop-filter:blur(2px) saturate(.35)}
+.cover.dark{background:var(--dark);backdrop-filter:blur(6px) saturate(0);-webkit-backdrop-filter:blur(6px) saturate(0)}
+.card{background:var(--card);color:var(--card-ink);border-radius:14px;padding:26px 26px 20px;max-width:440px;width:100%;
+  box-shadow:0 20px 60px rgba(0,0,0,.25);display:grid;gap:18px}
+.dark .card{background:transparent;box-shadow:none;color:var(--deep-ink);text-align:center;justify-items:center}
+.phrase{margin:0;font:24px/1.3 var(--f-voice);text-wrap:balance}
+.signal{font:11px/1.4 var(--f-mono);color:var(--muted);letter-spacing:.02em}
+.dark .signal{color:var(--deep-muted)}
+.practices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.practices button{font:500 14px/1.3 var(--f-body);text-align:left;padding:10px 12px;border-radius:8px;border:1px solid var(--line);
+  background:var(--surface);color:var(--ink);cursor:pointer}
+.practices button:hover,.practices button:focus-visible{border-color:var(--breath);outline:none}
+.practices small{display:block;font-weight:400;color:var(--muted);font-size:12px;margin-top:2px}
+.waiting{background:none;border:none;color:var(--muted);font:13px var(--f-body);cursor:pointer;padding:4px;justify-self:start;
+  opacity:0;transition:opacity 1s ease;text-decoration:underline;text-underline-offset:3px}
+.waiting.ready{opacity:1}
+.waiting:disabled{cursor:default}
+.dark .waiting{justify-self:center;color:var(--deep-muted)}
+.detail{display:grid;gap:12px;width:100%}
+.detail p{margin:0;font:18px/1.45 var(--f-voice)}
+.detail ol{margin:0;padding-left:20px;font:17px/1.5 var(--f-voice)}
+.detail textarea{width:100%;min-height:110px;font:16px/1.5 var(--f-voice);padding:10px;border-radius:8px;border:1px solid var(--line);
+  background:var(--surface);color:var(--ink);resize:vertical}
+.detail textarea:focus-visible{outline:2px solid var(--breath);outline-offset:1px}
+.row-btns{display:flex;flex-wrap:wrap;gap:8px}
+.dark .row-btns{justify-content:center}
+.btn{font:500 14px var(--f-body);padding:9px 14px;border-radius:8px;border:1px solid var(--breath);background:var(--breath);color:var(--surface);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--breath)}
+.dark .btn{border-color:var(--deep-breath);background:var(--deep-breath);color:#0e141c}
+.dark .btn.ghost{background:transparent;color:var(--deep-breath)}
+.btn:focus-visible,.waiting:focus-visible{outline:2px solid var(--breath);outline-offset:2px}
+.dark .btn:focus-visible,.dark .waiting:focus-visible{outline-color:var(--deep-breath)}
+.ring{position:relative;width:180px;height:180px;display:grid;place-items:center;user-select:none;-webkit-user-select:none;
+  touch-action:none;cursor:pointer;border-radius:50%}
+.ring:focus-visible{outline:2px solid var(--deep-breath);outline-offset:6px}
+.ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.ring-bg{fill:none;stroke:rgba(140,192,212,.18);stroke-width:6}
+.ring-fg{fill:none;stroke:var(--deep-breath);stroke-width:6;stroke-linecap:round;transition:stroke-dashoffset .25s linear}
+.ring-label{font:13px/1.4 var(--f-mono);color:#cfdbe5;text-align:center;position:relative}
+.ring-label b{display:block;font:400 34px/1.2 var(--f-voice);color:var(--deep-ink)}
+.ring.holding .ring-bg{animation:swell 4s ease-in-out infinite}
+@keyframes swell{50%{stroke:rgba(140,192,212,.34)}}
+.end{margin:0;font:26px/1.3 var(--f-voice);color:var(--deep-ink)}
+.choices{opacity:0;transition:opacity 1s ease}
+.choices.ready{opacity:1}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
