@@ -1,0 +1,148 @@
+// Loads the unpacked extension in a throwaway headless Chromium profile and
+// serves stand-in pages on the watched sites' real hostnames, over local
+// HTTPS. Every hostname resolves either to the local fixture server or to
+// nowhere, so nothing reaches the network and no real profile is touched.
+
+import { createServer } from 'node:https';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+export const EXTENSION_DIR = fileURLToPath(new URL('../../', import.meta.url));
+const FEED = readFileSync(new URL('./fixtures/feed.html', import.meta.url));
+
+/** Hostnames the fixture server answers for: two watched, one not. */
+export const HOSTS = ['www.youtube.com', 'x.com', 'example.org'];
+
+/** A local HTTPS server that answers every path with the stand-in feed. */
+export async function startFixtureServer() {
+  const dir = mkdtempSync(join(tmpdir(), 'mo-e2e-cert-'));
+  const key = join(dir, 'key.pem');
+  const cert = join(dir, 'cert.pem');
+  execFileSync('openssl', [
+    'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=fixture',
+    '-keyout', key, '-out', cert,
+  ], { stdio: 'ignore' });
+  const server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(FEED);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+  return {
+    port,
+    async close() {
+      await new Promise((resolve) => server.close(resolve));
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+/**
+ * @param {number} port
+ * @param {string} [extensionDir]  defaults to this repo
+ */
+export async function launch(port, extensionDir = EXTENSION_DIR) {
+  const profile = mkdtempSync(join(tmpdir(), 'mo-e2e-profile-'));
+  const rules = [...HOSTS.map((h) => `MAP ${h} 127.0.0.1:${port}`), 'MAP * ~NOTFOUND'].join(', ');
+  const context = await chromium.launchPersistentContext(profile, {
+    channel: 'chromium', // the full browser in new headless mode, which can load extensions
+    headless: true,
+    ignoreHTTPSErrors: true,
+    args: [
+      `--disable-extensions-except=${extensionDir}`,
+      `--load-extension=${extensionDir}`,
+      `--host-resolver-rules=${rules}`,
+    ],
+  });
+  let [worker] = context.serviceWorkers();
+  worker ??= await context.waitForEvent('serviceworker');
+  const id = new URL(worker.url()).host;
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${id}/src/options/options.html`);
+
+  return {
+    context,
+    id,
+    /** Read extension storage (local area) through the options page. */
+    async storage(keys) {
+      return options.evaluate((k) => chrome.storage.local.get(k), keys);
+    },
+    /** Write settings, then wait until the content script is registered for the sites. */
+    async settings(settings) {
+      await options.evaluate((s) => chrome.storage.local.set({ settings: s }), settings);
+    },
+    async scriptsRegistered() {
+      return worker.evaluate(() => chrome.scripting.getRegisteredContentScripts().then((s) => s.flatMap((x) => x.matches)));
+    },
+    /** Which source each words group comes from, as the extension reads them. */
+    async wordsFrom() {
+      return options.evaluate(async () => {
+        const { readWordsSources } = await import('/src/shell/words.js');
+        const { mergeWords } = await import('/src/core/words.js');
+        return mergeWords(await readWordsSources()).from;
+      });
+    },
+    /** Save words as the options page would. */
+    async editWords(text) {
+      await options.evaluate((t) => chrome.storage.local.set({ words: t }), text);
+    },
+    /** Leave a dwell alarm behind, as a browser restart can. */
+    async plantDwellAlarm() {
+      await worker.evaluate(() => chrome.alarms.create('dwell', { periodInMinutes: 1 }));
+    },
+    /** Is the minute alarm that accounts dwell running? */
+    async dwellAlarm() {
+      return worker.evaluate(() => chrome.alarms.get('dwell').then((a) => !!a));
+    },
+    async close() {
+      await context.close();
+      rmSync(profile, { recursive: true, force: true });
+    },
+  };
+}
+
+/** The overlay's host element, which carries data-rung and data-card. */
+export const OVERLAY = 'mindfulness-overlay';
+
+/**
+ * Wait until the overlay shows a rung (and optionally a card).
+ * @param {import('playwright').Page} page
+ * @param {string} rung
+ * @param {string} [card]
+ */
+export async function waitForRung(page, rung, card) {
+  const sel = `${OVERLAY}[data-rung="${rung}"]` + (card ? `[data-card="${card}"]` : '');
+  await page.waitForSelector(sel, { state: 'attached', timeout: 10_000 });
+}
+
+/** @param {import('playwright').Page} page */
+export async function rungOf(page) {
+  return page.evaluate((sel) => {
+    const host = document.querySelector(sel);
+    return host ? { rung: host.getAttribute('data-rung') ?? '', card: host.getAttribute('data-card') ?? '' } : null;
+  }, OVERLAY);
+}
+
+/** @param {import('playwright').Page} page @param {string} path */
+export async function spaGo(page, path) {
+  await page.evaluate((p) => window.spaGo(p), path);
+}
+
+/**
+ * Whether the browser's accessibility tree holds a dialog right now. Read over
+ * CDP, because the overlay's shadow root is closed to page scripts.
+ * @param {import('playwright').Page} page
+ */
+export async function hasDialog(page) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+    return nodes.some((n) => !n.ignored && n.role?.value === 'dialog');
+  } finally {
+    await cdp.detach();
+  }
+}

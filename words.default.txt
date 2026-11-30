@@ -1,0 +1,34 @@
+These are placeholder words. Make them yours.
+Copy this file to words.local.txt (it stays on your machine and is never
+committed) or edit them on the extension's options page.
+Lines up to the first heading are ignored. Each heading names a group;
+each line under it is one phrase. No line repeats twice running.
+
+# whisper
+Still choosing this?
+Where's your breath right now?
+Shoulders.
+This is the next one. Is it yours?
+
+# veil
+You came for something. Is it here?
+The feed will still be here. Will this hour?
+Pause. Feel the chair under you.
+
+# pause
+Hold your breath. Let the screen wait for you.
+Nothing here is urgent.
+
+# breath
+Exhale fully. Hold. Let the urge pass through.
+
+# posture
+Feet flat.
+Crown up, chin back.
+Let the shoulders drop away from the ears.
+
+# walk
+Close the lid. Go outside. Ten minutes, no phone.
+
+# journal
+What were you hoping to feel?

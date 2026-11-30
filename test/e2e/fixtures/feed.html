@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Stand-in feed</title>
+  <style>
+    body{font:15px system-ui,sans-serif;margin:0;padding:24px;background:#f4f4f4}
+    .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+    .tile{aspect-ratio:16/9;border-radius:6px;background:linear-gradient(135deg,#9ab,#567)}
+    nav a{margin-right:12px}
+  </style>
+</head>
+<body>
+  <!-- A stand-in for YouTube and X: one page that changes its address the way
+       their single-page apps do (history.pushState), never reloading. -->
+  <nav>
+    <a href="/" data-spa>Home</a>
+    <a href="/watch?v=next" data-spa>Next video</a>
+    <a href="/results?search_query=more" data-spa>Search</a>
+  </nav>
+  <h1 id="where"></h1>
+  <video id="player" muted loop playsinline></video>
+  <div class="tiles"><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div></div>
+  <script>
+    const where = document.getElementById('where');
+    const show = () => { where.textContent = location.pathname + location.search; };
+    window.spaGo = (path) => { history.pushState({}, '', path); show(); };
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest('a[data-spa]');
+      if (!a) return;
+      e.preventDefault();
+      spaGo(a.getAttribute('href'));
+    });
+    show();
+  </script>
+</body>
+</html>
