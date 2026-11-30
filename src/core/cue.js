@@ -10,6 +10,8 @@
 //                back on purpose. It stays in the page, which resumes what
 //                it paused. (A practice ends without one; the page stays paused.)
 //   attention == whether this tab is visible and focused. Page → background.
+//   clear-history: options page → background, so the clear joins the
+//                worker's queue of writes instead of racing it.
 //
 // Every message's type is a MESSAGE value. The page side (page.js,
 // overlay.js) loads as classic scripts, which cannot import this module, so
@@ -34,6 +36,7 @@ export const MESSAGE = Object.freeze({
   attention: 'attention',
   practice: 'practice',
   chosenWindow: 'chosen-window',
+  clearHistory: 'clear-history',
 });
 
 /**

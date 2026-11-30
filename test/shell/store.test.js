@@ -76,6 +76,20 @@ test('rotation, words edits and the journal read back, empty by default', async 
   assert.deepEqual(await store.loadJournal(), []);
 });
 
+test('history is saved in the same write as the core state, reads back whole, and clears', async () => {
+  assert.deepEqual(await store.loadHistory(), {});
+  const { tallyPractice } = await import('../../src/core/history.js');
+  const h = tallyPractice({}, 'x.com', 'walk', new Date(2026, 10, 5, 12).getTime());
+  const writes = [];
+  listeners.push((changes, area) => writes.push([area, Object.keys(changes).sort().join()]));
+  await store.saveCoreState(emptyState(), h);
+  assert.deepEqual(writes[0], ['local', 'chosenUntil,history,rungs,signals']);
+  listeners.pop();
+  assert.deepEqual(await store.loadHistory(), h);
+  await store.clearHistory();
+  assert.deepEqual(await store.loadHistory(), {});
+});
+
 test('junk in storage reads as empty', async () => {
   await local.set({ rotation: 'x', journal: 'x', words: 7, chosenUntil: 'soon' });
   assert.deepEqual(await store.loadRotation(), {});

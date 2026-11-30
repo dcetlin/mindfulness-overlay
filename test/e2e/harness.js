@@ -67,6 +67,8 @@ export async function launch(port, extensionDir = EXTENSION_DIR) {
   return {
     context,
     id,
+    /** The options page, opened at launch and left open. */
+    options,
     /** Read extension storage (local area) through the options page. */
     async storage(keys) {
       return options.evaluate((k) => chrome.storage.local.get(k), keys);

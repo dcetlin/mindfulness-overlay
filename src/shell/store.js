@@ -1,7 +1,7 @@
 // The shell's memory: chrome.storage, under the vocabulary's names. The only
 // way into storage; nothing else in the extension calls chrome.storage.
 //
-//   storage.local    settings, signals, rungs, chosenUntil, rotation, words, journal
+//   storage.local    settings, signals, rungs, chosenUntil, rotation, words, journal, history
 //   storage.session  tabs (where each watched tab is), pageSalt (cleared when the browser closes)
 //
 //   CoreState == signals + rungs + chosenUntil (local) + tabs (session)
@@ -11,9 +11,11 @@
 
 import { normalizeSettings } from '../core/settings.js';
 import { readState } from '../core/state.js';
+import { readHistory } from '../core/history.js';
 
 /** @typedef {import('../core/state.js').CoreState} CoreState */
 /** @typedef {import('../core/settings.js').Settings} Settings */
+/** @typedef {import('../core/history.js').History} History */
 /** @typedef {{ at: number, line: string }} JournalLine */
 
 const local = () => chrome.storage.local;
@@ -40,10 +42,13 @@ export async function loadCoreState() {
   return readState({ ...l, tabs: s.tabs });
 }
 
-/** @param {CoreState} state */
-export async function saveCoreState(state) {
+/**
+ * @param {CoreState} state
+ * @param {History} [history]  the day's tally, saved in the same write as the signals it counts
+ */
+export async function saveCoreState(state, history) {
   const { tabs, ...rest } = state;
-  await Promise.all([local().set(rest), session().set({ tabs })]);
+  await Promise.all([local().set(history ? { ...rest, history } : rest), session().set({ tabs })]);
 }
 
 /** When the chosen window ends (epoch ms), or 0. @returns {Promise<number>} */
@@ -94,6 +99,18 @@ export async function addJournalLine(entry) {
 
 export async function clearJournal() {
   await local().remove('journal');
+}
+
+// ── history ──────────────────────────────────────────────────────────────
+
+/** @returns {Promise<History>} */
+export async function loadHistory() {
+  const { history } = await local().get('history');
+  return readHistory(history);
+}
+
+export async function clearHistory() {
+  await local().remove('history');
 }
 
 // ── session ──────────────────────────────────────────────────────────────
