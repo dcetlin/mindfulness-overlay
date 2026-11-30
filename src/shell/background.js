@@ -139,7 +139,7 @@ async function chooseWindow(minutes) {
  * Load attention state, apply one change, decide any rungs now due, save,
  * and keep the dwell alarm running only while something has attention.
  * A change that leaves the state as it was (a tab that was never watched
- * closing, say) writes nothing.
+ * closing, say) writes nothing to storage.
  * @param {(state: AttentionState) => { state: AttentionState, due?: Array<[number, string]> }} change
  * @param {Settings} [known]
  */
@@ -147,7 +147,9 @@ async function update(change, known) {
   const now = Date.now();
   const before = await loadAttention();
   let { state, due = [] } = change(before);
-  if (state === before && !due.length) return;
+  // Unchanged state writes nothing, but the alarm still follows it: after a
+  // browser restart an old alarm can outlive the session's tabs.
+  if (state === before && !due.length) return keepDwellAlarm(anyAttending(state));
   /** @type {Array<[number, Rung, Signal, number]>} */
   const cues = [];
   if (due.length) {

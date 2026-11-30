@@ -90,6 +90,10 @@ export async function launch(port, extensionDir = EXTENSION_DIR) {
     async editWords(text) {
       await options.evaluate((t) => chrome.storage.local.set({ words: t }), text);
     },
+    /** Leave a dwell alarm behind, as a browser restart can. */
+    async plantDwellAlarm() {
+      await worker.evaluate(() => chrome.alarms.create('dwell', { periodInMinutes: 1 }));
+    },
     /** Is the minute alarm that accounts dwell running? */
     async dwellAlarm() {
       return worker.evaluate(() => chrome.alarms.get('dwell').then((a) => !!a));

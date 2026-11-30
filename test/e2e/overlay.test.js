@@ -165,10 +165,12 @@ test('nothing runs on a site that is not watched', async () => {
     await sleep(1500);
     assert.equal(await rungOf(page), null, 'no overlay element was ever added');
     assert.equal(await browser.dwellAlarm(), false, 'no attention is being accounted');
+    await browser.plantDwellAlarm();
     await page.close();
     await sleep(500);
     const stored = await browser.storage(null);
     assert.deepEqual(Object.keys(stored), ['settings'], 'closing an unwatched tab writes nothing');
+    assert.equal(await browser.dwellAlarm(), false, 'but a stale dwell alarm is still cleared');
   } finally {
     await browser.close();
   }
