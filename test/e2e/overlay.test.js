@@ -358,10 +358,10 @@ test('invitation only offers the choice beside the ring; stepping away can close
   }
 });
 
-test('each site climbs at its own limits; the Limits panel marks default and own, and resets', async () => {
+test('each site climbs at its own limits; the markers on the meters say default or own, and reset', async () => {
   const { browser, page } = await open('https://www.youtube.com/', { siteLimits: {} });
   const options = browser.options;
-  const slider = (site, signal) => `#limits [data-site="${site}"] [data-signal="${signal}"]`;
+  const slider = (site, signal) => `#now [data-site="${site}"] [data-signal="${signal}"]`;
   try {
     // youtube.com whispers at the default chain of 4.
     for (let v = 1; v <= 3; v++) await spaGo(page, `/watch?v=${v}`);
@@ -383,11 +383,11 @@ test('each site climbs at its own limits; the Limits panel marks default and own
     // The panel shows each site's own four sliders, marked default.
     await options.bringToFront();
     await options.waitForSelector(slider('x.com', 'chain'));
-    assert.deepEqual(await options.locator('#limits [data-site]').evaluateAll((els) => els.map((e) => e.dataset.site)), ['youtube.com', 'x.com']);
+    assert.deepEqual(await options.locator('#now .site').evaluateAll((els) => els.map((e) => e.dataset.site)), ['youtube.com', 'x.com']);
     assert.equal(await options.inputValue(`${slider('x.com', 'chain')} input`), '15');
     assert.equal(await options.textContent(`${slider('x.com', 'chain')} .from`), 'default');
     assert.equal(await options.textContent('#now [data-site="x.com"] [data-signal="chain"] .num'), '15 / 15', "Now reads x.com's own limit");
-    assert.equal(await options.isDisabled('#limits [data-site="x.com"] header button'), true, 'nothing of its own to reset');
+    assert.equal(await options.isDisabled('#now [data-site="x.com"] header button'), true, 'nothing of its own to reset');
 
     // Moving a slider makes that limit the site's own; Use defaults gives it back.
     await options.focus(`${slider('x.com', 'chain')} input`);
@@ -402,10 +402,22 @@ test('each site climbs at its own limits; the Limits panel marks default and own
     await sleep(300);
     assert.equal(await options.inputValue(`${slider('x.com', 'chain')} input`), '20', 'quick presses land where they were aimed');
     assert.equal((await browser.storage(['settings'])).settings.siteLimits['x.com'].chain, 20);
-    await options.click('#limits [data-site="x.com"] header button');
+    await options.click('#now [data-site="x.com"] header button');
     await options.waitForFunction((sel) => document.querySelector(sel)?.textContent === 'default', `${slider('x.com', 'chain')} .from`);
     assert.equal(await options.inputValue(`${slider('x.com', 'chain')} input`), '15');
     assert.deepEqual((await browser.storage(['settings'])).settings.siteLimits, {});
+
+    // By pointer: a click off the marker moves nothing; dragging the marker moves it.
+    const box = await options.locator(`${slider('x.com', 'dwell')} input`).boundingBox();
+    const at = (v) => box.x + 8 + (v / 120) * (box.width - 16); // the thumb's centre for a value, on dwell's 0–120
+    await options.mouse.click(at(90), box.y + box.height / 2);
+    await sleep(300);
+    assert.equal(await options.inputValue(`${slider('x.com', 'dwell')} input`), '15', 'a click on the meter is not a new limit');
+    await options.mouse.move(at(15), box.y + box.height / 2);
+    await options.mouse.down();
+    await options.mouse.move(at(60), box.y + box.height / 2, { steps: 8 });
+    await options.mouse.up();
+    await options.waitForFunction(() => chrome.storage.local.get('settings').then((r) => (r.settings.siteLimits['x.com']?.dwell ?? 0) > 40));
   } finally {
     await browser.close();
   }
@@ -512,6 +524,48 @@ test('the options page shows the signals live, and today\'s tally; history clear
     await options.click('#clear-history');
     await until(today, /^Today: 0 min · no rungs/);
     assert.equal((await browser.storage(['history'])).history, undefined);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('the settings page saves as you go: words on leaving their box, afterwards with a quiet "saved", sites by name', async () => {
+  const browser = await launch(server.port);
+  const o = browser.options;
+  try {
+    await o.reload();
+    await o.waitForSelector('#groups [data-group="whisper"]');
+    assert.equal(await o.locator('#groups .group').count(), 10, 'every group, with a preview');
+    assert.match(await o.textContent('#groups [data-group="whisper"] .from'), /^default words$/);
+
+    // Words: no Save button; leaving the box saves it.
+    await o.click('#edit-words summary');
+    await o.fill('#words', '# whisper\nA line of my own.\n');
+    await o.focus('#new-site');
+    await o.waitForFunction(() => document.querySelector('#groups [data-group="whisper"] .from')?.textContent === 'saved here');
+    assert.equal(await o.textContent('#groups [data-group="whisper"] .preview'), 'A line of my own.');
+    assert.equal(await o.isDisabled('#revert-words'), false);
+
+    // Afterwards: a change saves, and says so quietly.
+    await o.evaluate(() => {
+      const line = document.querySelector('#saved');
+      line.classList.remove('on');
+      line.textContent = '';
+    });
+    await o.selectOption('select[name="afterwards.journal"]', 'close');
+    await o.waitForFunction(() => chrome.storage.local.get('settings').then((r) => r.settings?.afterwards?.journal === 'close'));
+    await o.waitForFunction(() => document.querySelector('#saved')?.classList.contains('on') && document.querySelector('#saved').textContent === 'saved');
+
+    // Sites: stop watching one, then watch it again by its other name.
+    await o.click('#sites [data-site="x.com"] button');
+    await o.waitForFunction(() => document.querySelectorAll('#sites .site-line').length === 1);
+    assert.equal(await o.evaluate(() => document.activeElement?.id), 'new-site', 'focus goes on to adding a site');
+    assert.deepEqual((await browser.storage(['settings'])).settings.sites, ['youtube.com']);
+    await o.fill('#new-site', 'https://twitter.com/home');
+    await o.press('#new-site', 'Enter');
+    await o.waitForFunction(() => document.querySelectorAll('#sites .site-line').length === 2);
+    assert.deepEqual((await browser.storage(['settings'])).settings.sites, ['youtube.com', 'x.com'], 'twitter.com is x.com');
+    assert.equal(await o.inputValue('#new-site'), '');
   } finally {
     await browser.close();
   }

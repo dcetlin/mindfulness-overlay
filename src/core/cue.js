@@ -47,15 +47,17 @@ export const MESSAGE = Object.freeze({
 
 /**
  * How the veil names each practice. Fixed text: the words a practice speaks
- * are yours; its label and hint are not. The hint is the one-line action
- * under the featured practice; walk's says what the tab does meanwhile.
- * @type {Readonly<Record<Practice, { label: string, hint: string }>>}
+ * are yours; its label and hints are not. The hint is the one-line action
+ * under the featured practice on the veil; walk's says what the tab does
+ * meanwhile. The card hint is what the practice's own card says, once it is
+ * taken; only the breath card shows one.
+ * @type {Readonly<Record<Practice, { label: string, hint: string, cardHint: string }>>}
  */
 export const PRACTICE_LABELS = Object.freeze({
-  breath: { label: 'Breath hold', hint: 'hold any key to begin' },
-  posture: { label: 'Posture', hint: 'do it here, then Done' },
-  walk: { label: 'Walk', hint: 'go; the tab will wait' },
-  journal: { label: 'Journal', hint: 'write one line' },
+  breath: { label: 'Breath hold', hint: 'press, then hold any key', cardHint: 'hold any key' },
+  posture: { label: 'Posture', hint: 'do it here, then Done', cardHint: '' },
+  walk: { label: 'Walk', hint: 'go; the tab will wait', cardHint: '' },
+  journal: { label: 'Journal', hint: 'write one line', cardHint: '' },
 });
 
 /** Walk's hint, by what the tab does once you go. @type {Readonly<Record<Afterwards, string>>} */
@@ -68,7 +70,7 @@ const WALK_HINT = Object.freeze({
 
 /**
  * lines: the words it speaks. Posture lists every line; the others speak one.
- * @typedef {{ practice: Practice, label: string, hint: string, lines: string[] }} Offer
+ * @typedef {{ practice: Practice, label: string, hint: string, cardHint: string, lines: string[] }} Offer
  */
 
 /**
