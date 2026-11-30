@@ -12,6 +12,7 @@
 
 import { SIGNALS, RUNGS, PRACTICES } from './vocabulary.js';
 import { signalValues } from './signals.js';
+import { spanOf } from './state.js';
 
 /** @typedef {import('./vocabulary.js').Signal} Signal */
 /** @typedef {import('./vocabulary.js').Rung} Rung */
@@ -32,13 +33,6 @@ import { signalValues } from './signals.js';
 
 /** Days kept, today included. */
 export const KEEP_DAYS = 30;
-
-/**
- * The most one span of attention adds. The shell accounts attention every
- * minute (its dwell alarm), so a longer span means the computer slept with
- * the tab in front of it, and the sleep is not time on the site.
- */
-export const MAX_SPAN_MINUTES = 3;
 
 /** @param {number} now @returns {string} */
 export function dayOf(now) {
@@ -97,7 +91,7 @@ export function readHistory(raw) {
 /**
  * The core state changed: time spent, peaks raised, and the rungs it showed.
  * Time is read from the tabs: a tab's attention is accounted when its
- * `since` moves on, or ends; one span adds at most MAX_SPAN_MINUTES.
+ * `since` moves on, or ends, measured by spanOf (state.js), as dwell is.
  * @param {History} history
  * @param {{ before: CoreState, after: CoreState, shown: Array<{ site: string, rung: Rung }>, now: number }} change
  * @returns {History}  the same object when nothing was tallied
@@ -109,7 +103,7 @@ export function tallyUpdate(history, { before, after, shown, now }) {
     if (tab.since == null) continue;
     const next = after.tabs[id];
     if (next && next.since === tab.since) continue;
-    const ms = Math.min(Math.max(0, now - tab.since), MAX_SPAN_MINUTES * 60_000);
+    const ms = spanOf(tab.since, now);
     if (ms > 0) spent[tab.site] = (spent[tab.site] ?? 0) + ms;
   }
   // Peaks only where a signal rose past today's peak.

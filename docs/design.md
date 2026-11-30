@@ -60,17 +60,17 @@ flowchart TD
 | seePage, attend, tick → update | `src/shell/background.js:90, 101, 113` |
 | update → change | `src/shell/background.js:167–170` |
 | change → onTabPage, onTabAttention, onTick | `src/shell/background.js:91, 103–104, 114` |
-| → countOutsideWindow, directly or through settle | `src/core/state.js:85, 103` (directly); `:81, 108, 126, 140` (settle) → `:226` |
-| countOutsideWindow → onPage, onArrive, onStay | `src/core/state.js:85, 103, 226` (the change each passes), `:209–213` (where it is applied) |
+| → countOutsideWindow, directly or through settle | `src/core/state.js:98, 116` (directly); `:94, 121, 139, 153` (settle) → `:243` |
+| countOutsideWindow → onPage, onArrive, onStay | `src/core/state.js:98, 116, 244` (the change each passes), `:222–226` (where it is applied) |
 | update → rungDue | `src/shell/background.js:178` |
-| rungDue → signalValues → driftOf → nextRung → rungFor | `src/core/state.js:184–187`; `src/core/drift.js:55` |
+| rungDue → signalValues → driftOf → nextRung → rungFor | `src/core/state.js:197–200`; `src/core/drift.js:55` |
 | show → sendCue → cueFor | `src/shell/background.js:180, 186, 193`; `src/core/cue.js:97, 116` |
 | MESSAGE.cue → page.js → overlay show | `src/shell/background.js:196–197`; `src/shell/page.js:74` |
 | show → the three rungs | `src/overlay/overlay.js:57, 61, 62` |
 | showVeil → takePractice; showPause → holdRing → showChoice | `src/overlay/overlay.js:231, 290–292` |
 | choice → page.js send | `src/overlay/overlay.js:267, 291, 388, 400`; `src/shell/page.js:25` |
-| MESSAGE.practice → practice → onPractice → afterPractice | `src/shell/background.js:66–67, 124`; `src/core/state.js:153` |
-| MESSAGE.chosenWindow → chooseWindow → onChosenWindow → onPractice | `src/shell/background.js:69–70, 143`; `src/core/state.js:167` |
+| MESSAGE.practice → practice → onPractice → afterPractice | `src/shell/background.js:66–67, 124`; `src/core/state.js:166` |
+| MESSAGE.chosenWindow → chooseWindow → onChosenWindow → onPractice | `src/shell/background.js:69–70, 143`; `src/core/state.js:180` |
 
 ## Levels of scale, as nested centers
 
@@ -114,7 +114,7 @@ flowchart LR
 | Levels of scale | manifest → three folders named for what they may touch → modules → sections within a module → pure `(state, …, now)` functions. The overlay has its own middle level: a stage, then one group per rung. | `test/layers.test.js:1–6`; `src/overlay/overlay.js:72, 207, 221, 275, 396`; `src/core/signals.js:78–111` |
 | Strong centers | `vocabulary.js` is the glossary everything names itself from; `background.js` is the shell's center; `CoreState` names what the core holds. | `src/core/vocabulary.js:1–11`; `src/shell/background.js:1–4`; `src/core/state.js:3` |
 | Thick boundaries | Inbound: the URL stops at the sighting. Outbound: every message type is a `MESSAGE` name, and choices that cross are separate from dismissals that stay in the page. Storage: one module. Look: a closed shadow root. | `src/core/sighting.js:66–71`; `src/core/cue.js:34–40, 73–78`; `test/core/gate.test.js`; `src/shell/store.js:1–2`; `src/overlay/overlay.js:80` |
-| Alternating repetition | The same event shape at each scale, each with its own difference: `onPage` / `onArrive` / `onStay` in signals; `onTabPage` / `onTabAttention` / `onTick` / `onTabClosed` in state. | `src/core/signals.js:78, 92, 108`; `src/core/state.js:76, 98, 121, 138` |
+| Alternating repetition | The same event shape at each scale, each with its own difference: `onPage` / `onArrive` / `onStay` in signals; `onTabPage` / `onTabAttention` / `onTick` / `onTabClosed` in state. | `src/core/signals.js:78, 92, 108`; `src/core/state.js:89, 111, 134, 151` |
 | Positive space | What sits between modules is shaped: `Cue`, `Offer`, `Choice`, `Dismissal`, `Message`; storage keys behind named accessors. | `src/core/cue.js:55–84`; `src/shell/store.js:24–128` |
 | Good shape | A record in, a record out; `cueFor` takes one object; the overlay's rungs each take `(stage, cue)`. | `src/core/cue.js:94`; `src/overlay/overlay.js:210, 224, 283` |
 | Local symmetries | `afterRest` / `afterPractice`; `loadX` / `saveX` in the store; `showWhisper` / `showVeil` / `showPause`. | `src/core/signals.js:61, 141`; `src/shell/store.js:27–57`; `src/overlay/overlay.js:210, 224, 283` |
@@ -146,4 +146,5 @@ New or renamed in v1.1, each said in names already earned:
 - `run == attention on a site since its last rest` (`runStart` is when it began; a practice is not a rest)
 - `readout == per watched site: signals against limits + drift + the rung it would bring + the run; plus the chosen window` (the options page's Now)
 - `tally == minutes on a site + each signal's peak + each rung shown + each practice + chosen windows started`, one per site per day, 30 days
+- `spanOf == the part of a span of attention that counts: all of it, up to MAX_SPAN_MINUTES (3)`; dwell and the daily tally both measure time with it; past the cap, the span ends and now is an arrival, so a sleep as long as a rest is a rest
 - `toolbarWindows == chosen windows started from the toolbar, on no site` (per day)
