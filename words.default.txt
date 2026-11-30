@@ -1,43 +1,40 @@
-These are placeholder words. Make them yours.
+These are the default words, written in one person's own voice.
+Make them yours: replace {YOUR NAME}, or rewrite any line.
 Copy this file to words.local.txt (it stays on your machine and is never
 committed) or edit them on the extension's options page.
 Lines up to the first heading are ignored. Each heading names a group;
 each line under it is one phrase. No line repeats twice running.
 
 # whisper
-Still choosing this?
-Where's your breath right now?
-Shoulders.
-This is the next one. Is it yours?
+Hello hello, good sir! - {YOUR NAME} from the Transtemporal collective
+Where are we at right now? Invitation to feel it, yeah? Can you hear your knowing? Any improvements to posture and/or location?
 
 # veil
-You came for something. Is it here?
-The feed will still be here. Will this hour?
-Pause. Feel the chair under you.
+What exactly are you looking for right now? What are you seeking to fill?
+Is *this* the right place and right time for your attentional closure (for this here and now)?
+A good breath is all you need, my love.
 
 # pause
-Hold your breath. Let the screen wait for you.
-Nothing here is urgent.
+Time for a breath hold. I know you want to!!
+Let's feel some spaceousness right now, yeah?
 
 # breath
-Exhale fully. Hold. Let the urge pass through.
+Deep slow inhale. Syncronize with {YOUR NAME}s across the transtemporal timestream. Hold. Sigh and hum it out. Again!
 
 # posture
-Feet flat.
-Crown up, chin back.
-Let the shoulders drop away from the ears.
+Attention cycling.. Notice your posture. And breathing. And the sensory experience. And the feelings and inclinations of the mind. Love you, bro!
 
 # walk
-Close the lid. Go outside. Ten minutes, no phone.
+Bruh, shut it down. Go outside, okay? To the park and back. Just do it!
 
 # journal
-What were you hoping to feel?
+Okay, let's actually anchor in on journaling. Open obsidian, or grab a paper journal. Let's get to 2k words today, you have so much beautiful to say. Or you have nothing at all, and still the writing is nutritious and beneficial.
 
 # choose
-Breathe. Now choose.
+Find your way to greator consciousness. And make the most conscious choice for how to experience the next moments in your continuity!
 
 # thanks
-Thank you.
+Thank you so much. I love you so much
 
 # leave
 Go well.

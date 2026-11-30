@@ -1,6 +1,6 @@
 // Where words come from, highest precedence first: options-page edits, then
 // words.local.txt beside the manifest (yours, never committed), then the
-// shipped placeholders. Missing sources are skipped quietly.
+// shipped default words. Missing sources are skipped quietly.
 
 import { loadWordsEdits } from './store.js';
 

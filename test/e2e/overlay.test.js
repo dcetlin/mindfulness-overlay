@@ -124,7 +124,7 @@ test('searches without settling veil on X, and a journal line is kept', async ()
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter'); // Done
     await waitForRung(page, 'veil', 'end');
-    assert.equal((await overlayInside(page)).text, 'Thank you.', 'the thanks line, from the placeholder words');
+    assert.equal((await overlayInside(page)).text, 'Thank you so much. I love you so much', 'the thanks line, from the default words');
 
     for (let i = 0; i < 20; i++) {
       const { journal } = await browser.storage(['journal']);
