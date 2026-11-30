@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  emptyState, readState, onTabPage, onTabAttention, onTick, onTabClosed, onPractice, onChosenWindow, decide, anyAttending,
-} from '../../src/core/attention.js';
+  emptyState, readState, onTabPage, onTabAttention, onTick, onTabClosed, onPractice, onChosenWindow, rungDue, anyAttending, inChosenWindow,
+} from '../../src/core/state.js';
 import { signalValues } from '../../src/core/signals.js';
-import { DEFAULT_SETTINGS } from '../../src/core/vocabulary.js';
+import { DEFAULT_SETTINGS } from '../../src/core/settings.js';
 
 const MIN = 60_000;
 const T0 = 1_700_000_000_000;
@@ -14,14 +14,14 @@ const values = (state, now) => signalValues(state.signals['youtube.com'], now);
 
 /** Watch n videos in tab 1, one a minute. */
 function watch(state, n, start = T0) {
-  for (let i = 0; i < n; i++) state = onTabPage(state, 1, yt('watch'), 'v' + i, start + i * MIN).state;
+  for (let i = 0; i < n; i++) state = onTabPage(state, 1, yt('item'), 'v' + i, start + i * MIN).state;
   return state;
 }
 
 test('a repeat report of the same page is ignored', () => {
-  let { state, site } = onTabPage(emptyState(), 1, yt('watch'), 'a', T0);
+  let { state, site } = onTabPage(emptyState(), 1, yt('item'), 'a', T0);
   assert.equal(site, 'youtube.com');
-  const again = onTabPage(state, 1, yt('watch'), 'a', T0 + 1000);
+  const again = onTabPage(state, 1, yt('item'), 'a', T0 + 1000);
   assert.equal(again.site, null);
   assert.equal(again.state, state);
   assert.equal(values(again.state, T0).chain, 1);
@@ -32,8 +32,8 @@ test('the chain climbs the rungs: whisper at 4, veil at 6, pause at 8', () => {
   let state = emptyState();
   for (let i = 0; i < 8; i++) {
     const now = T0 + i * MIN;
-    state = onTabPage(state, 1, yt('watch'), 'v' + i, now).state;
-    const d = decide(state, 'youtube.com', LIMITS, now);
+    state = onTabPage(state, 1, yt('item'), 'v' + i, now).state;
+    const d = rungDue(state, 'youtube.com', LIMITS, now);
     state = d.state;
     if (d.show) shown.push([i + 1, d.show, d.signal, d.value]);
   }
@@ -58,10 +58,10 @@ test('dwell accrues only while a feed tab has attention, on each tick', () => {
   assert.equal(anyAttending(state), false);
 });
 
-test('switching to a watch page stops dwell; the feed time before it counts', () => {
+test('switching to an item stops dwell; the feed time before it counts', () => {
   let { state } = onTabPage(emptyState(), 1, yt('feed'), 'home', T0);
   state = onTabAttention(state, 1, true, T0).state;
-  state = onTabPage(state, 1, yt('watch'), 'v', T0 + 3 * MIN).state;
+  state = onTabPage(state, 1, yt('item'), 'v', T0 + 3 * MIN).state;
   state = onTick(state, T0 + 30 * MIN).state;
   assert.equal(values(state, T0 + 30 * MIN).dwell, 3);
 });
@@ -85,7 +85,7 @@ test('leaving the watched sites drops the tab', () => {
 
 test('a practice clears every signal and rung memory', () => {
   let state = watch(emptyState(), 7);
-  state = decide(state, 'youtube.com', LIMITS, T0 + 7 * MIN).state;
+  state = rungDue(state, 'youtube.com', LIMITS, T0 + 7 * MIN).state;
   assert.equal(state.rungs['youtube.com'].rung, 'veil');
   state = onPractice(state);
   assert.deepEqual(values(state, T0 + 7 * MIN), { chain: 0, dwell: 0, returns: 0, hops: 0 });
@@ -97,13 +97,30 @@ test('a chosen window resets, then keeps signals and rungs quiet until it ends',
   state = onChosenWindow(state, T0 + 7 * MIN, 15);
   state = watch(state, 10, T0 + 8 * MIN); // ten more videos, inside the window
   assert.equal(values(state, T0 + 18 * MIN).chain, 0);
-  assert.equal(decide(state, 'youtube.com', LIMITS, T0 + 18 * MIN).show, null);
+  assert.equal(rungDue(state, 'youtube.com', LIMITS, T0 + 18 * MIN).show, null);
   // After the window, counting resumes from zero.
   const after = T0 + 23 * MIN;
-  state = onTabPage(state, 1, yt('watch'), 'later', after).state;
+  state = onTabPage(state, 1, yt('item'), 'later', after).state;
   assert.equal(values(state, after).chain, 1);
   // A 0-minute window ends one early.
   assert.equal(onChosenWindow(state, after, 0).chosenUntil, 0);
+});
+
+test('inside a chosen window, attention and minutes count nothing but keep the site seen', () => {
+  const until = T0 + 15 * MIN;
+  assert.equal(inChosenWindow(until, T0), true);
+  assert.equal(inChosenWindow(until, until), false);
+  let state = onChosenWindow(emptyState(), T0, 15);
+  state = onTabPage(state, 1, yt('feed'), 'f', T0).state;
+  assert.equal(state.signals['youtube.com'].lastSeen, 0, 'a page alone does not mark the site seen');
+  state = onTabAttention(state, 1, true, T0 + MIN).state;
+  state = onTick(state, T0 + 10 * MIN).state;
+  const s = state.signals['youtube.com'];
+  assert.deepEqual([s.returns.length, s.dwellMs, s.lastSeen], [0, 0, T0 + 10 * MIN]);
+  // Minutes since the last settle are charged when they are settled, even
+  // across the window's end. (In use the minute alarm keeps that to a minute.)
+  state = onTick(state, until + 5 * MIN).state;
+  assert.equal(values(state, until + 5 * MIN).dwell, 10);
 });
 
 test('readState accepts empty or partial storage', () => {

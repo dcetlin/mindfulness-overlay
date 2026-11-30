@@ -62,7 +62,7 @@ export async function launch(port, extensionDir = EXTENSION_DIR) {
   worker ??= await context.waitForEvent('serviceworker');
   const id = new URL(worker.url()).host;
   const options = await context.newPage();
-  await options.goto(`chrome-extension://${id}/src/options/options.html`);
+  await options.goto(`chrome-extension://${id}/src/shell/options/options.html`);
 
   return {
     context,
@@ -142,6 +142,46 @@ export async function hasDialog(page) {
   try {
     const { nodes } = await cdp.send('Accessibility.getFullAXTree');
     return nodes.some((n) => !n.ignored && n.role?.value === 'dialog');
+  } finally {
+    await cdp.detach();
+  }
+}
+
+/**
+ * What the overlay holds inside its closed shadow root, read over CDP (which
+ * can pierce it): whether its stylesheet has loaded, and the cover's text.
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{ styled: boolean, text: string }>}
+ */
+export async function overlayInside(page) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+    /** @type {any} */
+    let host = null;
+    const find = (n) => {
+      if (n.localName === 'mindfulness-overlay') host = n;
+      for (const c of [...(n.children ?? []), ...(n.shadowRoots ?? [])]) if (!host) find(c);
+    };
+    find(root);
+    if (!host) return { styled: false, text: '' };
+    const parts = { style: '', text: [] };
+    const isCover = (n) => {
+      const a = n.attributes ?? [];
+      const i = a.indexOf('class');
+      return i >= 0 && a[i + 1].split(' ').includes('cover');
+    };
+    const walk = (n, inStyle, inCover) => {
+      if (n.nodeType === 3) {
+        if (inStyle) parts.style += n.nodeValue;
+        else if (inCover && n.nodeValue.trim()) parts.text.push(n.nodeValue.trim());
+      }
+      for (const c of [...(n.children ?? []), ...(n.shadowRoots ?? [])]) {
+        walk(c, inStyle || n.localName === 'style', inCover || isCover(n));
+      }
+    };
+    walk(host, false, false);
+    return { styled: parts.style.includes('.cover'), text: parts.text.join(' ') };
   } finally {
     await cdp.detach();
   }

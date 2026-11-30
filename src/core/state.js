@@ -1,12 +1,14 @@
-// Where attention is, across watched tabs, and what it adds up to. Pure.
+// The core's state, and the events that change it. Pure.
+//
+//   CoreState == signals per site + rung memory per site + chosen window + watched tabs
 //
 // The browser shell reports three things: a tab is on a page (as a
 // sighting), a tab gained or lost attention (visible and focused), and a
-// minute passed. This module turns those into signals per site, and decides
+// minute passed. This module turns those into signals per site, and says
 // when a rung is due. It never sees a URL.
 
 import { onPage, onArrive, onStay, afterPractice, signalValues, readSignals, emptySignals } from './signals.js';
-import { driftOf, nextRung, inChosenWindow } from './drift.js';
+import { driftOf, nextRung } from './drift.js';
 
 /** @typedef {import('./signals.js').SiteSignals} SiteSignals */
 /** @typedef {import('./sighting.js').Sighting} Sighting */
@@ -28,18 +30,18 @@ import { driftOf, nextRung, inChosenWindow } from './drift.js';
  *   rungs: Record<string, RungMemory>,
  *   chosenUntil: number,
  *   tabs: Record<string, TabPlace>,
- * }} AttentionState
+ * }} CoreState
  */
 
-/** @returns {AttentionState} */
+/** @returns {CoreState} */
 export function emptyState() {
   return { signals: {}, rungs: {}, chosenUntil: 0, tabs: {} };
 }
 
 /**
  * Accept stored state that may be partial.
- * @param {Partial<Record<keyof AttentionState, unknown>>} raw
- * @returns {AttentionState}
+ * @param {Partial<Record<keyof CoreState, unknown>>} raw
+ * @returns {CoreState}
  */
 export function readState(raw) {
   const obj = (v) => (v && typeof v === 'object' ? /** @type {Record<string, any>} */ (v) : {});
@@ -55,45 +57,50 @@ export function readState(raw) {
 }
 
 /**
+ * @param {number} chosenUntil  epoch ms when the chosen window ends (0 if none)
+ * @param {number} now
+ */
+export function inChosenWindow(chosenUntil, now) {
+  return chosenUntil > now;
+}
+
+/**
  * A tab is on a page. Returns the site to evaluate when the page is new.
- * @param {AttentionState} state
+ * @param {CoreState} state
  * @param {number | string} tabId
  * @param {Sighting | null} sighting  null when the page is not on a watched site
  * @param {string} key  page fingerprint
  * @param {number} now
- * @returns {{ state: AttentionState, site: string | null }}
+ * @returns {{ state: CoreState, site: string | null }}
  */
 export function onTabPage(state, tabId, sighting, key, now) {
   const prev = state.tabs[tabId];
   if (!sighting) return { state: prev ? onTabClosed(state, tabId, now) : state, site: null };
   if (prev && prev.site === sighting.site && prev.key === key) return { state, site: null };
 
-  let next = prev ? settle(state, tabId, now) : copy(state);
-  const quiet = inChosenWindow(next.chosenUntil, now);
+  const next = prev ? settle(state, tabId, now) : copy(state);
   const attending = prev?.since != null;
-  let s = next.signals[sighting.site] ?? emptySignals();
-  if (attending && prev.site !== sighting.site && !quiet) s = onArrive(s, now);
-  if (!quiet) s = onPage(s, sighting.kind, now);
-  next.signals[sighting.site] = s;
+  const arrived = attending && prev.site !== sighting.site;
+  // A page alone does not keep the site seen (signals.js, onPage).
+  countOutsideWindow(next, sighting.site, now, false, (s) => onPage(arrived ? onArrive(s, now) : s, sighting.kind, now));
   next.tabs[tabId] = { site: sighting.site, kind: sighting.kind, key, since: attending ? now : null };
   return { state: next, site: sighting.site };
 }
 
 /**
  * A tab gained or lost attention. Returns the site to evaluate on arrival.
- * @param {AttentionState} state
+ * @param {CoreState} state
  * @param {number | string} tabId
  * @param {boolean} attending
  * @param {number} now
- * @returns {{ state: AttentionState, site: string | null }}
+ * @returns {{ state: CoreState, site: string | null }}
  */
 export function onTabAttention(state, tabId, attending, now) {
   const tab = state.tabs[tabId];
   if (!tab) return { state, site: null };
   if (attending && tab.since == null) {
     const next = copy(state);
-    const s = next.signals[tab.site] ?? emptySignals();
-    next.signals[tab.site] = inChosenWindow(next.chosenUntil, now) ? { ...s, lastSeen: now } : onArrive(s, now);
+    countOutsideWindow(next, tab.site, now, true, (s) => onArrive(s, now));
     next.tabs[tabId] = { ...tab, since: now };
     return { state: next, site: tab.site };
   }
@@ -107,9 +114,9 @@ export function onTabAttention(state, tabId, attending, now) {
 
 /**
  * A minute passed: account the time of every tab with attention.
- * @param {AttentionState} state
+ * @param {CoreState} state
  * @param {number} now
- * @returns {{ state: AttentionState, tabs: string[] }} the tabs to evaluate
+ * @returns {{ state: CoreState, tabs: string[] }} the tabs to evaluate
  */
 export function onTick(state, now) {
   let next = state;
@@ -123,10 +130,10 @@ export function onTick(state, now) {
 }
 
 /**
- * @param {AttentionState} state
+ * @param {CoreState} state
  * @param {number | string} tabId
  * @param {number} now
- * @returns {AttentionState}
+ * @returns {CoreState}
  */
 export function onTabClosed(state, tabId, now) {
   if (!state.tabs[tabId]) return state;
@@ -138,8 +145,8 @@ export function onTabClosed(state, tabId, now) {
 /**
  * A practice taken or a pause passed: every site's signals start over and
  * every rung is forgotten.
- * @param {AttentionState} state
- * @returns {AttentionState}
+ * @param {CoreState} state
+ * @returns {CoreState}
  */
 export function onPractice(state) {
   const next = copy(state);
@@ -151,10 +158,10 @@ export function onPractice(state) {
 /**
  * Minutes declared on purpose: signals start over and stay quiet until the
  * window ends. A window of 0 minutes ends one early.
- * @param {AttentionState} state
+ * @param {CoreState} state
  * @param {number} now
  * @param {number} minutes
- * @returns {AttentionState}
+ * @returns {CoreState}
  */
 export function onChosenWindow(state, now, minutes) {
   const next = onPractice(state);
@@ -166,46 +173,62 @@ export function onChosenWindow(state, now, minutes) {
 }
 
 /**
- * Is a rung due on this site now?
- * @param {AttentionState} state
+ * Is a rung due on this site now? Remembers the rung it says to show.
+ * @param {CoreState} state
  * @param {string} site
  * @param {Record<Signal, number>} limits
  * @param {number} now
- * @returns {{ state: AttentionState, show: Rung | null, signal: Signal, value: number }}
+ * @returns {{ state: CoreState, show: Rung | null, signal: Signal, value: number }}
  */
-export function decide(state, site, limits, now) {
+export function rungDue(state, site, limits, now) {
   const values = signalValues(state.signals[site] ?? emptySignals(), now);
   const { drift, signal } = driftOf(values, limits);
   const memory = state.rungs[site] ?? { rung: null, at: 0 };
-  const r = nextRung({ drift, memory, now, chosenUntil: state.chosenUntil });
+  const r = nextRung({ drift, memory, now });
   const next = r.memory === memory ? state : { ...state, rungs: { ...state.rungs, [site]: r.memory } };
   return { state: next, show: r.show, signal, value: values[signal] };
 }
 
-/** @param {AttentionState} state */
+/** @param {CoreState} state */
 export function anyAttending(state) {
   return Object.values(state.tabs).some((t) => t.since != null);
 }
 
 /**
+ * The one place the chosen window is checked. Outside it, apply a signal
+ * change to a site. Inside it, signals stay where onChosenWindow set them,
+ * at zero, so drift stays at zero and no rung comes due; attention (`seen`)
+ * still marks the site as seen, so the window doesn't end in a false rest.
+ * Mutates `next`, which must be a copy.
+ * @param {CoreState} next
+ * @param {string} site
+ * @param {number} now
+ * @param {boolean} seen
+ * @param {(s: SiteSignals) => SiteSignals} change
+ */
+function countOutsideWindow(next, site, now, seen, change) {
+  const s = next.signals[site] ?? emptySignals();
+  if (!inChosenWindow(next.chosenUntil, now)) next.signals[site] = change(s);
+  else next.signals[site] = seen ? { ...s, lastSeen: now } : s;
+}
+
+/**
  * Account a tab's time since it was last accounted.
- * @param {AttentionState} state
+ * @param {CoreState} state
  * @param {number | string} tabId
  * @param {number} now
- * @returns {AttentionState} a copy
+ * @returns {CoreState} a copy
  */
 function settle(state, tabId, now) {
   const next = copy(state);
   const tab = next.tabs[tabId];
   if (!tab || tab.since == null) return next;
-  const s = next.signals[tab.site] ?? emptySignals();
-  const quiet = inChosenWindow(next.chosenUntil, now);
-  next.signals[tab.site] = quiet ? { ...s, lastSeen: now } : onStay(s, now - tab.since, tab.kind, now);
+  countOutsideWindow(next, tab.site, now, true, (s) => onStay(s, now - tab.since, tab.kind, now));
   next.tabs[tabId] = { ...tab, since: now };
   return next;
 }
 
-/** @param {AttentionState} state @returns {AttentionState} */
+/** @param {CoreState} state @returns {CoreState} */
 function copy(state) {
   return { signals: { ...state.signals }, rungs: { ...state.rungs }, chosenUntil: state.chosenUntil, tabs: { ...state.tabs } };
 }

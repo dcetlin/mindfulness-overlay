@@ -1,13 +1,13 @@
 // The toolbar popup: declare a chosen window before you start, or end one.
 
-import { normalizeSettings } from '../core/vocabulary.js';
-import { inChosenWindow } from '../core/drift.js';
+import { inChosenWindow } from '../../core/state.js';
+import { MESSAGE } from '../../core/cue.js';
+import { loadSettings, loadChosenUntil } from '../store.js';
 
 const $ = (sel) => /** @type {HTMLElement} */ (document.querySelector(sel));
 
 async function render() {
-  const { settings, chosenUntil = 0 } = await chrome.storage.local.get(['settings', 'chosenUntil']);
-  const { windowMinutes } = normalizeSettings(settings);
+  const [{ windowMinutes }, chosenUntil] = await Promise.all([loadSettings(), loadChosenUntil()]);
   const now = Date.now();
   const open = inChosenWindow(chosenUntil, now);
   const left = Math.ceil((chosenUntil - now) / 60_000);
@@ -19,7 +19,9 @@ async function render() {
 
 /** @param {number | undefined} minutes */
 async function choose(minutes) {
-  await chrome.runtime.sendMessage({ type: 'chosen-window', minutes });
+  /** @type {import('../../core/cue.js').Choice} */
+  const choice = { type: MESSAGE.chosenWindow, minutes };
+  await chrome.runtime.sendMessage(choice);
   await render();
 }
 

@@ -1,4 +1,4 @@
-// Words: the phrases each rung and practice speaks. Pure.
+// Words: the phrases each rung, practice and moment speaks. Pure.
 //
 // Format: a plain-text file of groups. A line starting with "#" names a
 // group; every non-blank line after it, up to the next "#", is one phrase.
@@ -11,13 +11,13 @@
 // words.default.txt. Each group comes from the first source that has lines
 // for it, so a local file can hold only the groups you have written so far.
 
-import { RUNGS, PRACTICES } from './vocabulary.js';
+import { RUNGS, PRACTICES, MOMENTS } from './vocabulary.js';
 
 /** @typedef {Record<string, string[]>} Words */
 /** @typedef {'edits' | 'local' | 'default'} WordsSource */
 
 /** The groups the overlay speaks from, in the order a file lists them. */
-export const GROUPS = Object.freeze([...RUNGS, ...PRACTICES]);
+export const GROUPS = Object.freeze([...RUNGS, ...PRACTICES, ...MOMENTS]);
 
 /**
  * @param {string | null | undefined} text

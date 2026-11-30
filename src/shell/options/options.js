@@ -1,25 +1,18 @@
 // The options page: settings, watched sites, words and the journal. Every
 // setting saves as it changes; sites and words save on their buttons.
 
-import { normalizeSettings, normalizeSites, DEFAULT_SETTINGS, BOUNDS } from '../core/vocabulary.js';
-import { originFor } from '../core/sighting.js';
-import { mergeWords, formatWords, GROUPS } from '../core/words.js';
-import { readWordsSources } from '../shell/words.js';
+import { DEFAULT_SETTINGS, BOUNDS } from '../../core/settings.js';
+import { normalizeSites } from '../../core/sighting.js';
+import { mergeWords, formatWords, GROUPS } from '../../core/words.js';
+import { readWordsSources } from '../words.js';
+import { originFor } from '../sites.js';
+import {
+  loadSettings, saveSettings, saveWordsEdits, forgetWordsEdits, loadJournal, clearJournal, onStoreChange,
+} from '../store.js';
 
-/** @typedef {import('../core/vocabulary.js').Settings} Settings */
+/** @typedef {import('../../core/settings.js').Settings} Settings */
 
 const $ = (sel) => /** @type {HTMLElement} */ (document.querySelector(sel));
-
-/** @returns {Promise<Settings>} */
-async function load() {
-  const { settings } = await chrome.storage.local.get('settings');
-  return normalizeSettings(settings);
-}
-
-/** @param {Settings} settings */
-async function save(settings) {
-  await chrome.storage.local.set({ settings: normalizeSettings(settings) });
-}
 
 /** @param {string} id @param {string} text @param {boolean} [bad] */
 function status(id, text, bad = false) {
@@ -49,7 +42,7 @@ function showOutput(name, value) {
 let saving = Promise.resolve();
 
 async function initSettings() {
-  const settings = await load();
+  const settings = await loadSettings();
   for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name]'))) {
     const value = getPath(settings, input.name);
     if (input.type === 'range') {
@@ -69,9 +62,9 @@ async function initSettings() {
     input.addEventListener('change', () => {
       const value = input.type === 'range' ? Number(input.value) : input.value;
       saving = saving.then(async () => {
-        const current = await load();
+        const current = await loadSettings();
         setPath(current, input.name, value);
-        await save(current);
+        await saveSettings(current);
       });
     });
   }
@@ -92,11 +85,11 @@ async function saveSites() {
       if (await chrome.permissions.contains({ origins: [originFor(site)] })) granted.push(site);
     }
   }
-  const current = await load();
+  const current = await loadSettings();
   // Give back optional permissions for sites taken off the list.
   const removed = current.sites.filter((s) => !granted.includes(s) && !DEFAULT_SETTINGS.sites.includes(s));
   if (removed.length) await chrome.permissions.remove({ origins: removed.map(originFor) }).catch(() => false);
-  await save({ ...current, sites: granted });
+  await saveSettings({ ...current, sites: granted });
   /** @type {HTMLTextAreaElement} */ ($('#sites')).value = granted.join('\n');
   const skipped = typed.filter((s) => !granted.includes(s));
   status('#sites-status', skipped.length ? `Not allowed, so not watched: ${skipped.join(', ')}` : 'Saved.', skipped.length > 0);
@@ -123,13 +116,13 @@ async function showWords() {
 
 async function saveWords() {
   const text = /** @type {HTMLTextAreaElement} */ ($('#words')).value;
-  await chrome.storage.local.set({ words: text });
+  await saveWordsEdits(text);
   await showWords();
   status('#words-status', 'Saved.');
 }
 
 async function revertWords() {
-  await chrome.storage.local.remove('words');
+  await forgetWordsEdits();
   await showWords();
   status('#words-status', 'Using words.local.txt, then the placeholders.');
 }
@@ -137,14 +130,14 @@ async function revertWords() {
 // ── journal ──────────────────────────────────────────────────────────────
 
 async function showJournal() {
-  const { journal = [] } = await chrome.storage.local.get('journal');
+  const journal = await loadJournal();
   status('#journal-status', journal.length === 1 ? '1 line kept.' : `${journal.length} lines kept.`);
   /** @type {HTMLButtonElement} */ ($('#export-journal')).disabled = journal.length === 0;
   /** @type {HTMLButtonElement} */ ($('#clear-journal')).disabled = journal.length === 0;
 }
 
 async function exportJournal() {
-  const { journal = [] } = await chrome.storage.local.get('journal');
+  const journal = await loadJournal();
   const text = journal.map((j) => `${new Date(j.at).toLocaleString()}\n${j.line}\n`).join('\n');
   const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
   const a = document.createElement('a');
@@ -154,9 +147,9 @@ async function exportJournal() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function clearJournal() {
+async function askClearJournal() {
   if (!confirm('Clear every journal line kept in this browser?')) return;
-  await chrome.storage.local.remove('journal');
+  await clearJournal();
   await showJournal();
 }
 
@@ -166,9 +159,9 @@ $('#save-sites').addEventListener('click', saveSites);
 $('#save-words').addEventListener('click', saveWords);
 $('#revert-words').addEventListener('click', revertWords);
 $('#export-journal').addEventListener('click', exportJournal);
-$('#clear-journal').addEventListener('click', clearJournal);
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.journal) showJournal();
+$('#clear-journal').addEventListener('click', askClearJournal);
+onStoreChange((changes) => {
+  if (changes.journal) showJournal();
 });
 
 await Promise.all([initSettings(), showWords(), showJournal()]);

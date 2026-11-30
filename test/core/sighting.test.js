@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { siteOf, kindOf, toSighting, pageKey } from '../../src/core/sighting.js';
-import { normalizeSettings, normalizeSites, DEFAULT_SETTINGS } from '../../src/core/vocabulary.js';
+import { siteOf, kindOf, toSighting, pageKey, normalizeSites } from '../../src/core/sighting.js';
+import { DEFAULT_SETTINGS } from '../../src/core/settings.js';
 
 const SITES = DEFAULT_SETTINGS.sites;
 
@@ -14,9 +14,9 @@ test('siteOf matches the site and its subdomains, nothing else', () => {
 });
 
 test('kindOf reads YouTube and X shapes', () => {
-  assert.equal(kindOf('/watch'), 'watch');
-  assert.equal(kindOf('/shorts/abc123'), 'watch');
-  assert.equal(kindOf('/someone/status/1234567890'), 'watch');
+  assert.equal(kindOf('/watch'), 'item');
+  assert.equal(kindOf('/shorts/abc123'), 'item');
+  assert.equal(kindOf('/someone/status/1234567890'), 'item');
   assert.equal(kindOf('/results'), 'search');
   assert.equal(kindOf('/search'), 'search');
   assert.equal(kindOf('/'), 'feed');
@@ -26,7 +26,7 @@ test('kindOf reads YouTube and X shapes', () => {
 
 test('a sighting keeps the site and kind and nothing of the URL', () => {
   const s = toSighting('https://www.youtube.com/watch?v=SECRET&t=42', SITES);
-  assert.deepEqual(s, { site: 'youtube.com', kind: 'watch' });
+  assert.deepEqual(s, { site: 'youtube.com', kind: 'item' });
   assert.ok(!JSON.stringify(s).includes('SECRET'));
   assert.equal(toSighting('https://example.com/watch?v=1', SITES), null);
   assert.equal(toSighting('chrome://extensions', SITES), null);
@@ -43,24 +43,9 @@ test('pageKey tells videos apart, ignores noise params, and hides the id behind 
   assert.notEqual(a, pageKey('https://www.youtube.com/watch?v=AAA', 's2'), 'another session, another key');
 });
 
-test('settings normalize: defaults fill gaps, numbers clamp, junk falls back', () => {
-  assert.deepEqual(normalizeSettings(undefined), { ...DEFAULT_SETTINGS, limits: { ...DEFAULT_SETTINGS.limits }, sites: [...SITES] });
-  const s = normalizeSettings({ limits: { chain: '7', dwell: 0, hops: 'x' }, holdSeconds: 9999, topRung: 'invite', walkTab: 'closed' });
-  assert.deepEqual(s.limits, { chain: 7, dwell: 1, returns: 5, hops: 4 });
-  assert.equal(s.holdSeconds, 120);
-  assert.equal(s.topRung, 'invite');
-  assert.equal(s.walkTab, 'closed');
-  assert.equal(normalizeSettings({ topRung: 'wall' }).topRung, 'hold');
-});
-
 test('sites normalize from whatever was typed', () => {
   assert.deepEqual(
     normalizeSites(['https://www.YouTube.com/feed', 'x.com', 'x.com', 'reddit.com:443', 'nonsense', '', 42]),
     ['youtube.com', 'x.com', 'reddit.com'],
   );
-});
-
-test('one https origin pattern per site', async () => {
-  const { originFor } = await import('../../src/core/sighting.js');
-  assert.equal(originFor('youtube.com'), 'https://*.youtube.com/*');
 });

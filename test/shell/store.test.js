@@ -1,0 +1,93 @@
+// store.js against a stand-in chrome.storage: the accessors read back what
+// they write, under the documented keys and areas, and tolerate junk.
+
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+
+/** A minimal chrome.storage area. */
+function area(name, listeners) {
+  let data = {};
+  return {
+    data: () => data,
+    reset() { data = {}; },
+    async get(keys) {
+      if (keys == null) return { ...data };
+      const list = typeof keys === 'string' ? [keys] : keys;
+      return Object.fromEntries(list.filter((k) => k in data).map((k) => [k, structuredClone(data[k])]));
+    },
+    async set(items) {
+      const changes = {};
+      for (const [k, v] of Object.entries(items)) {
+        changes[k] = { oldValue: data[k], newValue: structuredClone(v) };
+        data[k] = structuredClone(v);
+      }
+      for (const l of listeners) l(changes, name);
+    },
+    async remove(keys) {
+      for (const k of typeof keys === 'string' ? [keys] : keys) delete data[k];
+    },
+  };
+}
+const listeners = [];
+const local = area('local', listeners);
+const session = area('session', listeners);
+globalThis.chrome = { storage: { local, session, onChanged: { addListener: (l) => listeners.push(l) } } };
+
+const store = await import('../../src/shell/store.js');
+const { emptyState } = await import('../../src/core/state.js');
+const { DEFAULT_SETTINGS } = await import('../../src/core/settings.js');
+
+beforeEach(() => {
+  local.reset();
+  session.reset();
+});
+
+test('settings come back whole, and are saved normalized', async () => {
+  assert.deepEqual((await store.loadSettings()).limits, DEFAULT_SETTINGS.limits);
+  await store.saveSettings({ ...DEFAULT_SETTINGS, holdSeconds: 9999 });
+  assert.equal(local.data().settings.holdSeconds, 120);
+});
+
+test('core state splits across the two areas: tabs in session, the rest local', async () => {
+  const state = { ...emptyState(), chosenUntil: 42, tabs: { 1: { site: 'x.com', kind: 'feed', key: 'k', since: null } } };
+  await store.saveCoreState(state);
+  assert.deepEqual(Object.keys(local.data()).sort(), ['chosenUntil', 'rungs', 'signals']);
+  assert.deepEqual(Object.keys(session.data()), ['tabs']);
+  assert.deepEqual(await store.loadCoreState(), state);
+  assert.equal(await store.loadChosenUntil(), 42);
+});
+
+test('rotation, words edits and the journal read back, empty by default', async () => {
+  assert.deepEqual(await store.loadRotation(), {});
+  await store.saveRotation({ whisper: 2 });
+  assert.deepEqual(await store.loadRotation(), { whisper: 2 });
+
+  assert.equal(await store.loadWordsEdits(), null);
+  await store.saveWordsEdits('# whisper\nhi\n');
+  assert.equal(await store.loadWordsEdits(), '# whisper\nhi\n');
+  await store.forgetWordsEdits();
+  assert.equal(await store.loadWordsEdits(), null);
+
+  assert.deepEqual(await store.loadJournal(), []);
+  await store.addJournalLine({ at: 1, line: 'one' });
+  await store.addJournalLine({ at: 2, line: 'two' });
+  assert.deepEqual((await store.loadJournal()).map((j) => j.line), ['one', 'two']);
+  await store.clearJournal();
+  assert.deepEqual(await store.loadJournal(), []);
+});
+
+test('junk in storage reads as empty', async () => {
+  await local.set({ rotation: 'x', journal: 'x', words: 7, chosenUntil: 'soon' });
+  assert.deepEqual(await store.loadRotation(), {});
+  assert.deepEqual(await store.loadJournal(), []);
+  assert.equal(await store.loadWordsEdits(), null);
+  assert.equal(await store.loadChosenUntil(), 0);
+});
+
+test('changes from either area reach a listener by key', async () => {
+  const heard = [];
+  store.onStoreChange((changes) => heard.push(...Object.keys(changes)));
+  await store.saveRotation({});
+  await store.pageSalt();
+  assert.deepEqual(heard, ['rotation', 'pageSalt']);
+});

@@ -2,9 +2,10 @@
 //
 // sighting == watched site + page kind. It is the only thing about a page
 // that crosses into signal accounting. The URL stops here: nothing past this
-// module sees a title, a path, a query or a video id.
+// module sees a title, a path, a query or a video id. What a hostname is
+// (typed into settings, or read from a tab) is decided here too.
 
-/** @typedef {'watch' | 'search' | 'feed'} PageKind */
+/** @typedef {'item' | 'search' | 'feed'} PageKind */
 /** @typedef {{ site: string, kind: PageKind }} Sighting */
 
 /**
@@ -23,9 +24,28 @@ export function siteOf(hostname, sites) {
 }
 
 /**
+ * Turn whatever a person typed ("https://www.YouTube.com/feed", "x.com") into
+ * bare hostnames, without duplicates.
+ * @param {unknown[]} list
+ * @returns {string[]}
+ */
+export function normalizeSites(list) {
+  const out = [];
+  for (const entry of list) {
+    if (typeof entry !== 'string') continue;
+    let host = entry.trim().toLowerCase();
+    if (!host) continue;
+    host = host.replace(/^[a-z]+:\/\//, '').replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/^www\./, '');
+    if (!/^[a-z0-9.-]+$/.test(host) || !host.includes('.')) continue;
+    if (!out.includes(host)) out.push(host);
+  }
+  return out;
+}
+
+/**
  * The broad kind of page a path is. Shared by YouTube and X, and by any site
  * that follows the same shapes:
- *   watch   a video or a single post (/watch, /shorts/…, /…/status/…)
+ *   item    one video or a single post (/watch, /shorts/…, /…/status/…)
  *   search  a results page (/results, /search)
  *   feed    anything else: home, timelines, channels, explore
  * @param {string} pathname
@@ -33,7 +53,7 @@ export function siteOf(hostname, sites) {
  */
 export function kindOf(pathname) {
   const p = pathname.toLowerCase();
-  if (p === '/watch' || p.startsWith('/watch/') || p.startsWith('/shorts/') || /\/status\/\d/.test(p)) return 'watch';
+  if (p === '/watch' || p.startsWith('/watch/') || p.startsWith('/shorts/') || /\/status\/\d/.test(p)) return 'item';
   if (p === '/results' || p === '/search' || p.startsWith('/search/')) return 'search';
   return 'feed';
 }
@@ -84,15 +104,4 @@ function fnv1a(text) {
     h = Math.imul(h, 0x01000193);
   }
   return (h >>> 0).toString(16).padStart(8, '0');
-}
-
-/**
- * The host permission and content-script match pattern for a watched site.
- * "*." also matches the bare domain, so one pattern covers youtube.com,
- * www.youtube.com and m.youtube.com.
- * @param {string} site
- * @returns {string}
- */
-export function originFor(site) {
-  return `https://*.${site}/*`;
 }

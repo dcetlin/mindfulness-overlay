@@ -2,8 +2,11 @@
 //
 // It tells the background whether this tab has attention (visible and
 // focused), shows the cues the background sends, and hands back what the
-// person chose. The messages are named in src/core/cue.js. It reads nothing from the page: no titles, text or keys.
-// Video elements are only paused under a veil and resumed if you go back.
+// person chose. The messages are named in src/core/cue.js (MESSAGE); as a
+// classic script it can't import them, so test/core/gate.test.js holds the
+// names used here to that list. It reads nothing from the page: no titles,
+// text or keys. Video elements are only paused under the cover and resumed
+// when the cover is dismissed back to the page.
 
 (() => {
   // Already running here, and still connected? Then this is a repeat injection.
@@ -15,12 +18,13 @@
   /** @type {HTMLMediaElement[]} */
   let paused = [];
 
+  /** @typedef {import('../core/cue.js').Message} Message */
+
   const overlay = globalThis.mindfulnessOverlay.create({
-    onChoice(choice) {
-      if (choice.type === 'keep-watching' || choice.type === 'chosen-window') resumeMedia();
-      if (choice.type === 'practice' || choice.type === 'chosen-window') send(choice);
-    },
-    onVeil(open) {
+    stylesheet: chrome.runtime.getURL('src/overlay/overlay.css'),
+    onChoice: send,
+    onDismiss: resumeMedia,
+    onCover(open) {
       if (open) pauseMedia();
     },
   });
@@ -40,7 +44,7 @@
     paused = [];
   }
 
-  /** @param {object} message */
+  /** @param {Message} message */
   function send(message) {
     try {
       chrome.runtime.sendMessage(message).catch(() => {});
@@ -66,7 +70,7 @@
   window.addEventListener('pagehide', () => report(true));
   report();
 
-  chrome.runtime.onMessage.addListener((/** @type {import('../core/cue.js').Message} */ message) => {
+  chrome.runtime.onMessage.addListener((/** @type {Message} */ message) => {
     if (message?.type === 'cue') overlay.show(message.cue);
   });
 })();

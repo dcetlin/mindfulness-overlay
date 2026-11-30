@@ -1,15 +1,15 @@
 // Signal accounting for one watched site. Pure: each function takes a
 // record and a time and returns a new record. Counts and timestamps only.
 //
-//   chain    videos (or single posts) opened, with no rest away from the site
+//   chain    items (videos or single posts) opened, with no rest away from the site
 //   dwell    minutes with a feed page visible and focused
 //   returns  arrivals on the site in the last hour
-//   hops     searches with no watch settling between them
+//   hops     searches with no item settling between them
 //
 // A rest (REST_MINUTES away) starts chain, dwell and hops over. Returns roll
 // off after an hour on their own. A practice taken clears everything.
 
-import { REST_MINUTES, RETURN_GAP_MINUTES, RETURNS_WINDOW_MINUTES } from './vocabulary.js';
+import { REST_MINUTES, RETURN_GAP_MINUTES, RETURNS_SPAN_MINUTES } from './vocabulary.js';
 
 /** @typedef {import('./vocabulary.js').Signal} Signal */
 /** @typedef {import('./sighting.js').PageKind} PageKind */
@@ -62,7 +62,7 @@ export function afterRest(s, now) {
 }
 
 /**
- * A new page on the site: a watch lengthens the chain and settles the hops;
+ * A new page on the site: an item lengthens the chain and settles the hops;
  * a search is one more hop. A page alone does not mark the site as seen;
  * only attention does (onArrive, onStay), so a page that loads in a
  * background tab does not hide the next return.
@@ -73,7 +73,7 @@ export function afterRest(s, now) {
  */
 export function onPage(s, kind, now) {
   const r = afterRest(s, now);
-  if (kind === 'watch') return { ...r, chain: r.chain + 1, hops: 0 };
+  if (kind === 'item') return { ...r, chain: r.chain + 1, hops: 0 };
   if (kind === 'search') return { ...r, hops: r.hops + 1 };
   return r;
 }
@@ -124,7 +124,7 @@ export function signalValues(s, now) {
 
 /** @param {number[]} returns @param {number} now */
 function recentReturns(returns, now) {
-  return returns.filter((t) => now - t < RETURNS_WINDOW_MINUTES * MINUTE);
+  return returns.filter((t) => now - t < RETURNS_SPAN_MINUTES * MINUTE);
 }
 
 /**
