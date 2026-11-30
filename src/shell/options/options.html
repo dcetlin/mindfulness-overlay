@@ -31,25 +31,8 @@
 
   <section class="box" aria-labelledby="h-limits">
     <h2 id="h-limits">Limits</h2>
-    <p class="hint">Drift is the strongest signal over its limit. At the limit: a whisper. Half again past it: a veil. Double: a pause.</p>
-    <div class="grid2">
-      <label class="tune">Chain <output data-for="limits.chain"></output>
-        <small>videos (or single posts) in a row</small>
-        <input type="range" name="limits.chain">
-      </label>
-      <label class="tune">Dwell <output data-for="limits.dwell" data-unit="min"></output>
-        <small>minutes in a feed</small>
-        <input type="range" name="limits.dwell">
-      </label>
-      <label class="tune">Returns <output data-for="limits.returns"></output>
-        <small>arrivals in an hour, after 2+ minutes away</small>
-        <input type="range" name="limits.returns">
-      </label>
-      <label class="tune">Hops <output data-for="limits.hops"></output>
-        <small>searches with nothing settling</small>
-        <input type="range" name="limits.hops">
-      </label>
-    </div>
+    <p class="hint">Drift is the strongest signal over its limit. At the limit: a whisper. Half again past it: a veil. Double: a pause. Each watched site has its own limits. x.com's defaults allow a longer chain and a shorter dwell than YouTube's: a post takes seconds where a video takes minutes, and X pulls in its feed. Move a slider and that limit is the site's own; <em>Use defaults</em> gives the site its defaults back.</p>
+    <div class="limits" id="limits"></div>
   </section>
 
   <section class="box" aria-labelledby="h-pause">
@@ -84,7 +67,7 @@
 
   <section class="box" aria-labelledby="h-sites">
     <h2 id="h-sites">Watched sites</h2>
-    <p class="hint">One per line. Subdomains count (youtube.com covers m.youtube.com). A new site asks for permission to run there.</p>
+    <p class="hint">One per line. Subdomains count (youtube.com covers m.youtube.com), and twitter.com counts as x.com. A new site asks for permission to run there.</p>
     <textarea class="sites" id="sites" spellcheck="false" aria-labelledby="h-sites"></textarea>
     <div class="row"><button class="btn" id="save-sites">Save sites</button><span class="status" id="sites-status" role="status"></span></div>
   </section>

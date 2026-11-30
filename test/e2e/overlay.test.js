@@ -10,6 +10,8 @@ import { join } from 'node:path';
 import { startFixtureServer, launch, waitForRung, rungOf, spaGo, hasDialog, overlayInside, OVERLAY, EXTENSION_DIR } from './harness.js';
 
 const LIMITS = { chain: 2, dwell: 20, returns: 20, hops: 2 };
+/** The same limits of your own on both watched sites. */
+const both = (limits) => ({ 'youtube.com': limits, 'x.com': limits });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** @type {Awaited<ReturnType<typeof startFixtureServer>>} */
@@ -24,7 +26,7 @@ after(async () => {
 /** Fresh browser with these settings, and a page open on a watched site. */
 async function open(url, settings) {
   const browser = await launch(server.port);
-  await browser.settings({ limits: LIMITS, holdSeconds: 3, ...settings });
+  await browser.settings({ siteLimits: both(LIMITS), holdSeconds: 3, ...settings });
   for (let i = 0; i < 50 && !(await browser.scriptsRegistered()).length; i++) await sleep(100);
   const page = await browser.context.newPage();
   await page.goto(url);
@@ -142,7 +144,7 @@ test('searches without settling veil on X, and a journal line is kept', async ()
 });
 
 test('stepping away leaves the tab veiled, in your words, until you are back', async () => {
-  const { browser, page } = await open('https://www.youtube.com/', { limits: { ...LIMITS, chain: 1 } });
+  const { browser, page } = await open('https://www.youtube.com/', { siteLimits: both({ ...LIMITS, chain: 1 }) });
   try {
     await spaGo(page, '/watch?v=1');
     await waitForRung(page, 'whisper');
@@ -167,7 +169,7 @@ test('stepping away leaves the tab veiled, in your words, until you are back', a
 });
 
 test('any held key passes the breath, without the ring focused; only its own release lets go', async () => {
-  const { browser, page } = await open('https://www.youtube.com/', { limits: { ...LIMITS, chain: 1 } });
+  const { browser, page } = await open('https://www.youtube.com/', { siteLimits: both({ ...LIMITS, chain: 1 }) });
   try {
     // The site's own shortcuts listen on the document; they must hear none of the hold.
     await page.evaluate(() => {
@@ -233,7 +235,7 @@ test('any held key passes the breath, without the ring focused; only its own rel
 });
 
 test('invitation only offers the choice beside the ring; stepping away can close the tab', async () => {
-  const { browser, page } = await open('https://www.youtube.com/', { topRung: 'invite', walkTab: 'closed', limits: { ...LIMITS, chain: 1 } });
+  const { browser, page } = await open('https://www.youtube.com/', { topRung: 'invite', walkTab: 'closed', siteLimits: both({ ...LIMITS, chain: 1 }) });
   try {
     await spaGo(page, '/watch?v=1');
     await waitForRung(page, 'whisper');
@@ -262,8 +264,75 @@ test('invitation only offers the choice beside the ring; stepping away can close
   }
 });
 
+test('each site climbs at its own limits; the Limits panel marks default and own, and resets', async () => {
+  const { browser, page } = await open('https://www.youtube.com/', { siteLimits: {} });
+  const options = browser.options;
+  const slider = (site, signal) => `#limits [data-site="${site}"] [data-signal="${signal}"]`;
+  try {
+    // youtube.com whispers at the default chain of 4.
+    for (let v = 1; v <= 3; v++) await spaGo(page, `/watch?v=${v}`);
+    await sleep(800);
+    assert.equal(await rungOf(page), null, 'three videos: nothing yet');
+    await spaGo(page, '/watch?v=4');
+    await waitForRung(page, 'whisper');
+
+    // x.com ships a chain of 15: four posts bring nothing there.
+    const x = await browser.context.newPage();
+    await x.goto('https://x.com/home');
+    await sleep(500);
+    for (let p = 1; p <= 14; p++) await spaGo(x, `/someone/status/${p}`);
+    await sleep(800);
+    assert.equal(await rungOf(x), null, 'fourteen posts: nothing yet');
+    await spaGo(x, '/someone/status/15');
+    await waitForRung(x, 'whisper');
+
+    // The panel shows each site's own four sliders, marked default.
+    await options.bringToFront();
+    await options.waitForSelector(slider('x.com', 'chain'));
+    assert.deepEqual(await options.locator('#limits [data-site]').evaluateAll((els) => els.map((e) => e.dataset.site)), ['youtube.com', 'x.com']);
+    assert.equal(await options.inputValue(`${slider('x.com', 'chain')} input`), '15');
+    assert.equal(await options.textContent(`${slider('x.com', 'chain')} .from`), 'default');
+    assert.equal(await options.textContent('#now [data-site="x.com"] [data-signal="chain"] .num'), '15 / 15', "Now reads x.com's own limit");
+    assert.equal(await options.isDisabled('#limits [data-site="x.com"] header button'), true, 'nothing of its own to reset');
+
+    // Moving a slider makes that limit the site's own; Use defaults gives it back.
+    await options.focus(`${slider('x.com', 'chain')} input`);
+    await options.keyboard.press('ArrowRight');
+    await options.waitForFunction((sel) => document.querySelector(sel)?.textContent === 'own', `${slider('x.com', 'chain')} .from`);
+    assert.deepEqual((await browser.storage(['settings'])).settings.siteLimits, { 'x.com': { chain: 16 } });
+    assert.equal(await options.textContent(`${slider('youtube.com', 'chain')} .from`), 'default', 'the other site is untouched');
+    assert.equal(await options.evaluate((sel) => document.activeElement === document.querySelector(sel), `${slider('x.com', 'chain')} input`), true, 'the slider keeps focus through the redraw');
+    // Quick presses each save, and each save redraws: the slider in hand keeps its own value.
+    for (let i = 0; i < 4; i++) await options.keyboard.press('ArrowRight');
+    await options.waitForFunction(() => chrome.storage.local.get('settings').then((r) => r.settings.siteLimits['x.com']?.chain === 20));
+    await sleep(300);
+    assert.equal(await options.inputValue(`${slider('x.com', 'chain')} input`), '20', 'quick presses land where they were aimed');
+    assert.equal((await browser.storage(['settings'])).settings.siteLimits['x.com'].chain, 20);
+    await options.click('#limits [data-site="x.com"] header button');
+    await options.waitForFunction((sel) => document.querySelector(sel)?.textContent === 'default', `${slider('x.com', 'chain')} .from`);
+    assert.equal(await options.inputValue(`${slider('x.com', 'chain')} input`), '15');
+    assert.deepEqual((await browser.storage(['settings'])).settings.siteLimits, {});
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a twitter.com page counts toward x.com', async () => {
+  const { browser, page } = await open('https://twitter.com/home', { siteLimits: { 'x.com': { chain: 2 } } });
+  try {
+    await spaGo(page, '/someone/status/1');
+    await spaGo(page, '/someone/status/2');
+    await waitForRung(page, 'whisper');
+    const { signals } = await browser.storage(['signals']);
+    assert.deepEqual(Object.keys(signals), ['x.com']);
+    assert.equal(signals['x.com'].chain, 2);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('nothing runs on a site that is not watched', async () => {
-  const { browser, page } = await open('https://example.org/', { limits: { ...LIMITS, chain: 1 } });
+  const { browser, page } = await open('https://example.org/', { siteLimits: both({ ...LIMITS, chain: 1 }) });
   try {
     for (let v = 1; v < 6; v++) await spaGo(page, `/watch?v=${v}`);
     await sleep(1500);
@@ -340,7 +409,7 @@ test('if the overlay\'s look cannot load, it draws nothing rather than an unstyl
   rmSync(join(dir, 'src/overlay/overlay.css'));
   const browser = await launch(server.port, dir);
   try {
-    await browser.settings({ limits: { ...LIMITS, chain: 1 }, holdSeconds: 3 });
+    await browser.settings({ siteLimits: both({ ...LIMITS, chain: 1 }), holdSeconds: 3 });
     for (let i = 0; i < 50 && !(await browser.scriptsRegistered()).length; i++) await sleep(100);
     const page = await browser.context.newPage();
     await page.goto('https://www.youtube.com/');

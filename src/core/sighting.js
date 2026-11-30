@@ -3,14 +3,37 @@
 // sighting == watched site + page kind. It is the only thing about a page
 // that crosses into signal accounting. The URL stops here: nothing past this
 // module sees a title, a path, a query or a video id. What a hostname is
-// (typed into settings, or read from a tab) is decided here too.
+// (typed into settings, or read from a tab) is decided here too, including
+// which hostnames are one site under two names.
 
 /** @typedef {'item' | 'search' | 'feed'} PageKind */
 /** @typedef {{ site: string, kind: PageKind }} Sighting */
 
 /**
+ * One site, two names: an alias's pages belong to its site. twitter.com
+ * redirects to x.com, so a page there counts toward x.com.
+ *
+ *   alias == another hostname for a site; it is never a site of its own
+ */
+export const ALIASES = Object.freeze({ 'twitter.com': 'x.com' });
+
+/** The site a hostname names, an alias (or its subdomain) folded in. @param {string} host */
+export function siteNamed(host) {
+  for (const [alias, site] of Object.entries(ALIASES)) {
+    if (host === alias || host.endsWith('.' + alias)) return site;
+  }
+  return host;
+}
+
+/** Every hostname a site goes by: itself, then its aliases. @param {string} site @returns {string[]} */
+export function namesOf(site) {
+  return [site, ...Object.keys(ALIASES).filter((alias) => ALIASES[alias] === site)];
+}
+
+/**
  * Which watched site a hostname belongs to, or null. "m.youtube.com" belongs
- * to "youtube.com"; "notyoutube.com" does not.
+ * to "youtube.com"; "notyoutube.com" does not; "twitter.com" belongs to
+ * "x.com".
  * @param {string} hostname
  * @param {readonly string[]} sites
  * @returns {string | null}
@@ -18,14 +41,14 @@
 export function siteOf(hostname, sites) {
   const host = hostname.toLowerCase();
   for (const site of sites) {
-    if (host === site || host.endsWith('.' + site)) return site;
+    if (namesOf(site).some((name) => host === name || host.endsWith('.' + name))) return site;
   }
   return null;
 }
 
 /**
  * Turn whatever a person typed ("https://www.YouTube.com/feed", "x.com") into
- * bare hostnames, without duplicates.
+ * bare hostnames, aliases folded into their site, without duplicates.
  * @param {unknown[]} list
  * @returns {string[]}
  */
@@ -37,6 +60,7 @@ export function normalizeSites(list) {
     if (!host) continue;
     host = host.replace(/^[a-z]+:\/\//, '').replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/^www\./, '');
     if (!/^[a-z0-9.-]+$/.test(host) || !host.includes('.')) continue;
+    host = siteNamed(host);
     if (!out.includes(host)) out.push(host);
   }
   return out;

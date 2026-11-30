@@ -17,8 +17,9 @@ import { cueFor, MESSAGE } from '../core/cue.js';
 import { mergeWords } from '../core/words.js';
 import { tallyUpdate, tallyPractice, tallyWindow } from '../core/history.js';
 import { PRACTICES } from '../core/vocabulary.js';
+import { limitsFor } from '../core/settings.js';
 import {
-  loadSettings, loadCoreState, saveCoreState, loadRotation, saveRotation, addJournalLine, loadHistory, clearHistory,
+  loadSettings, settleSettings, loadCoreState, saveCoreState, loadRotation, saveRotation, addJournalLine, loadHistory, clearHistory,
   pageSalt, onStoreChange, serially,
 } from './store.js';
 import { readWordsSources } from './words.js';
@@ -36,7 +37,10 @@ const step = serially();
 
 // ── listeners ────────────────────────────────────────────────────────────
 
-chrome.runtime.onInstalled.addListener(() => step(syncSites));
+chrome.runtime.onInstalled.addListener(() => step(async () => {
+  await settleSettings();
+  await syncSites();
+}));
 chrome.runtime.onStartup.addListener(() => step(syncSites));
 chrome.permissions.onAdded.addListener(() => step(syncSites));
 chrome.permissions.onRemoved.addListener(() => step(syncSites));
@@ -175,7 +179,7 @@ async function update(change, known) {
   const cues = [];
   const settings = due.length ? known ?? (await loadSettings()) : null;
   for (const [tabId, site] of due) {
-    const d = rungDue(state, site, /** @type {Settings} */ (settings).limits, now);
+    const d = rungDue(state, site, limitsFor(/** @type {Settings} */ (settings), site), now);
     state = d.state;
     if (d.show) cues.push({ tabId, site, rung: d.show, signal: d.signal, value: d.value });
   }

@@ -5,15 +5,18 @@
 const PAGE_SCRIPT_ID = 'page';
 const PAGE_SCRIPTS = ['src/overlay/overlay.js', 'src/shell/page.js'];
 
+import { namesOf } from '../core/sighting.js';
+
 /**
- * The host permission and content-script match pattern for a watched site.
- * "*." also matches the bare domain, so one pattern covers youtube.com,
- * www.youtube.com and m.youtube.com.
+ * The host permissions and content-script match patterns for a watched site,
+ * one per name it goes by (x.com and its alias twitter.com). "*." also
+ * matches the bare domain, so one pattern covers youtube.com, www.youtube.com
+ * and m.youtube.com.
  * @param {string} site
- * @returns {string}
+ * @returns {string[]}
  */
-export function originFor(site) {
-  return `https://*.${site}/*`;
+export function originsFor(site) {
+  return namesOf(site).map((name) => `https://*.${name}/*`);
 }
 
 /**
@@ -23,13 +26,13 @@ export function originFor(site) {
 export async function registerSites(sites) {
   const granted = [];
   for (const site of sites) {
-    if (await chrome.permissions.contains({ origins: [originFor(site)] })) granted.push(site);
+    if (await chrome.permissions.contains({ origins: originsFor(site) })) granted.push(site);
   }
   // Every registration is this one script's, whatever id an earlier version gave it.
   const existing = await chrome.scripting.getRegisteredContentScripts();
   if (existing.length) await chrome.scripting.unregisterContentScripts({ ids: existing.map((s) => s.id) });
   if (!granted.length) return granted;
-  const matches = granted.map(originFor);
+  const matches = granted.flatMap(originsFor);
   await chrome.scripting.registerContentScripts([
     { id: PAGE_SCRIPT_ID, matches, js: PAGE_SCRIPTS, runAt: 'document_idle', allFrames: false, persistAcrossSessions: true },
   ]);

@@ -13,6 +13,7 @@
 import { SIGNALS, RUNGS, PRACTICES } from './vocabulary.js';
 import { signalValues } from './signals.js';
 import { spanOf } from './state.js';
+import { ALIASES } from './sighting.js';
 
 /** @typedef {import('./vocabulary.js').Signal} Signal */
 /** @typedef {import('./vocabulary.js').Rung} Rung */
@@ -75,6 +76,7 @@ export function readHistory(raw) {
     /** @type {Record<string, Tally>} */
     const sites = {};
     for (const [site, t] of Object.entries(obj(obj(d).sites))) {
+      if (Object.hasOwn(ALIASES, site)) continue; // twitter.com, from before it counted as x.com
       sites[site] = {
         ms: num(obj(t).ms),
         peaks: counts(obj(t).peaks, SIGNALS),

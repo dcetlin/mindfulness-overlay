@@ -1,6 +1,6 @@
 // What the options page's Now panel shows, from the core state. Pure.
 //
-//   readout == per watched site: each signal against its limit, the drift,
+//   readout == per watched site: each signal against the site's own limit, the drift,
 //              the rung that drift would bring, and the run;
 //              plus when the chosen window ends, which quiets every site
 
@@ -8,6 +8,7 @@ import { SIGNALS, REST_MINUTES, RETURNS_SPAN_MINUTES } from './vocabulary.js';
 import { signalValues, emptySignals, runOf } from './signals.js';
 import { driftOf, rungFor } from './drift.js';
 import { inChosenWindow } from './state.js';
+import { limitsFor } from './settings.js';
 
 /** @typedef {import('./state.js').CoreState} CoreState */
 /** @typedef {import('./settings.js').Settings} Settings */
@@ -35,10 +36,11 @@ export function readout(state, settings, now) {
   const sites = settings.sites.map((site) => {
     const s = state.signals[site] ?? emptySignals();
     const values = signalValues(s, now);
-    const { drift, signal } = driftOf(values, settings.limits);
+    const limits = limitsFor(settings, site);
+    const { drift, signal } = driftOf(values, limits);
     return {
       site,
-      meters: SIGNALS.map((sig) => ({ signal: sig, value: values[sig], limit: settings.limits[sig] })),
+      meters: SIGNALS.map((sig) => ({ signal: sig, value: values[sig], limit: limits[sig] })),
       drift,
       signal,
       rung: rungFor(drift),

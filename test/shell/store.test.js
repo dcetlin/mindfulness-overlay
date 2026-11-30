@@ -43,9 +43,32 @@ beforeEach(() => {
 });
 
 test('settings come back whole, and are saved normalized', async () => {
-  assert.deepEqual((await store.loadSettings()).limits, DEFAULT_SETTINGS.limits);
+  assert.deepEqual((await store.loadSettings()).siteLimits, {});
   await store.saveSettings({ ...DEFAULT_SETTINGS, holdSeconds: 9999 });
   assert.equal(local.data().settings.holdSeconds, 120);
+});
+
+test("v1 settings settle once: their limits become youtube.com's own, and the old key goes", async () => {
+  await local.set({ settings: { limits: { chain: 2, dwell: 20, returns: 5, hops: 4 }, holdSeconds: 5, sites: ['youtube.com', 'x.com', 'twitter.com'] } });
+  await store.settleSettings();
+  const saved = local.data().settings;
+  assert.equal('limits' in saved, false, 'the old key is dropped');
+  assert.deepEqual(saved.siteLimits, { 'youtube.com': { chain: 2 } });
+  assert.deepEqual(saved.sites, ['youtube.com', 'x.com']);
+  assert.equal(saved.holdSeconds, 5);
+  await local.set({ settings: { ...saved, holdSeconds: 7 } });
+  await store.settleSettings();
+  assert.equal(local.data().settings.holdSeconds, 7, 'settings already settled are left alone');
+});
+
+test("Use defaults sticks even before v1 settings settle: the save that clears youtube.com's own drops the v1 key", async () => {
+  await local.set({ settings: { limits: { chain: 2 }, sites: ['youtube.com', 'x.com'] } });
+  const loaded = await store.loadSettings();
+  assert.deepEqual(loaded.siteLimits, { 'youtube.com': { chain: 2 } });
+  const { 'youtube.com': _, ...rest } = loaded.siteLimits;
+  await store.saveSettings({ ...loaded, siteLimits: rest }); // what Use defaults does
+  assert.equal('limits' in local.data().settings, false);
+  assert.deepEqual((await store.loadSettings()).siteLimits, {}, 'youtube.com is back on what ships, for good');
 });
 
 test('core state splits across the two areas: tabs in session, the rest local', async () => {

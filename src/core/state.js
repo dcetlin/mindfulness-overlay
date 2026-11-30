@@ -10,6 +10,7 @@
 import { onPage, onArrive, onStay, onSeen, afterPractice, signalValues, readSignals, emptySignals } from './signals.js';
 import { driftOf, nextRung } from './drift.js';
 import { MAX_SPAN_MINUTES } from './vocabulary.js';
+import { ALIASES } from './sighting.js';
 
 /** @typedef {import('./signals.js').SiteSignals} SiteSignals */
 /** @typedef {import('./sighting.js').Sighting} Sighting */
@@ -40,18 +41,21 @@ export function emptyState() {
 }
 
 /**
- * Accept stored state that may be partial.
+ * Accept stored state that may be partial. Anything kept under an alias
+ * (twitter.com, from before it counted as x.com) is dropped, and goes from
+ * storage with the next save.
  * @param {Partial<Record<keyof CoreState, unknown>>} raw
  * @returns {CoreState}
  */
 export function readState(raw) {
   const obj = (v) => (v && typeof v === 'object' ? /** @type {Record<string, any>} */ (v) : {});
+  const sites = (v) => Object.entries(obj(v)).filter(([site]) => !Object.hasOwn(ALIASES, site));
   /** @type {Record<string, SiteSignals>} */
   const signals = {};
-  for (const [site, s] of Object.entries(obj(raw.signals))) signals[site] = readSignals(s);
+  for (const [site, s] of sites(raw.signals)) signals[site] = readSignals(s);
   return {
     signals,
-    rungs: { ...obj(raw.rungs) },
+    rungs: Object.fromEntries(sites(raw.rungs)),
     chosenUntil: typeof raw.chosenUntil === 'number' ? raw.chosenUntil : 0,
     tabs: { ...obj(raw.tabs) },
   };

@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS, BOUNDS } from '../../core/settings.js';
 import { normalizeSites } from '../../core/sighting.js';
 import { mergeWords, formatWords, GROUPS } from '../../core/words.js';
 import { readWordsSources } from '../words.js';
-import { originFor } from '../sites.js';
+import { originsFor } from '../sites.js';
 import {
   loadSettings, saveSettings, saveWordsEdits, forgetWordsEdits, loadJournal, clearJournal, loadCoreState, loadHistory,
   onStoreChange,
@@ -14,6 +14,7 @@ import { MESSAGE } from '../../core/cue.js';
 import { readoutChangesAt } from '../../core/readout.js';
 import { drawNow } from './now-panel.js';
 import { drawHistory } from './history-strip.js';
+import { drawLimits } from './limits-panel.js';
 
 /** @typedef {import('../../core/settings.js').Settings} Settings */
 
@@ -52,7 +53,7 @@ async function initSettings() {
     const value = getPath(settings, input.name);
     if (input.type === 'range') {
       // One set of bounds, shared with the core's validation.
-      const [min, max] = BOUNDS[/** @type {keyof typeof BOUNDS} */ (input.name.replace('limits.', ''))];
+      const [min, max] = BOUNDS[/** @type {keyof typeof BOUNDS} */ (input.name)];
       input.min = String(min);
       input.max = String(max);
     }
@@ -76,25 +77,59 @@ async function initSettings() {
   /** @type {HTMLTextAreaElement} */ ($('#sites')).value = settings.sites.join('\n');
 }
 
+// ── limits, per site ─────────────────────────────────────────────────────
+
+/** Change the stored settings, one change at a time. @param {(s: Settings) => Settings} fn */
+function changeSettings(fn) {
+  saving = saving.then(async () => saveSettings(fn(await loadSettings())));
+}
+
+const limitsHooks = {
+  /** @param {string} site @param {import('../../core/vocabulary.js').Signal} signal @param {number} value */
+  set(site, signal, value) {
+    changeSettings((s) => ({ ...s, siteLimits: { ...s.siteLimits, [site]: { ...s.siteLimits[site], [signal]: value } } }));
+  },
+  /** @param {string} site */
+  reset(site) {
+    changeSettings((s) => {
+      const { [site]: _, ...rest } = s.siteLimits;
+      return { ...s, siteLimits: rest };
+    });
+  },
+};
+
+/** Only the latest of overlapping redraws draws, so an older read can't win. */
+let limitsDrawn = 0;
+async function showLimits() {
+  const mine = ++limitsDrawn;
+  const settings = await loadSettings();
+  if (mine === limitsDrawn) drawLimits($('#limits'), settings, limitsHooks);
+}
+
 // ── watched sites ────────────────────────────────────────────────────────
 
 async function saveSites() {
   const typed = normalizeSites(/** @type {HTMLTextAreaElement} */ ($('#sites')).value.split(/\s+/));
   // Ask before any other await, while the click still counts as a gesture.
   // Sites already granted pass without a prompt.
-  const ok = typed.length ? await chrome.permissions.request({ origins: typed.map(originFor) }).catch(() => false) : true;
+  const ok = typed.length ? await chrome.permissions.request({ origins: typed.flatMap(originsFor) }).catch(() => false) : true;
   let granted = typed;
   if (!ok) {
     granted = [];
     for (const site of typed) {
-      if (await chrome.permissions.contains({ origins: [originFor(site)] })) granted.push(site);
+      if (await chrome.permissions.contains({ origins: originsFor(site) })) granted.push(site);
     }
   }
-  const current = await loadSettings();
+  /** @type {string[]} */
+  let removed = [];
+  // In the same queue as every other change, so a slider moved meanwhile isn't lost.
+  changeSettings((s) => {
+    removed = s.sites.filter((site) => !granted.includes(site) && !DEFAULT_SETTINGS.sites.includes(site));
+    return { ...s, sites: granted };
+  });
+  await saving;
   // Give back optional permissions for sites taken off the list.
-  const removed = current.sites.filter((s) => !granted.includes(s) && !DEFAULT_SETTINGS.sites.includes(s));
-  if (removed.length) await chrome.permissions.remove({ origins: removed.map(originFor) }).catch(() => false);
-  await saveSettings({ ...current, sites: granted });
+  if (removed.length) await chrome.permissions.remove({ origins: removed.flatMap(originsFor) }).catch(() => false);
   /** @type {HTMLTextAreaElement} */ ($('#sites')).value = granted.join('\n');
   const skipped = typed.filter((s) => !granted.includes(s));
   status('#sites-status', skipped.length ? `Not allowed, so not watched: ${skipped.join(', ')}` : 'Saved.', skipped.length > 0);
@@ -197,6 +232,7 @@ onStoreChange((changes) => {
   if (changes.journal) showJournal();
   if (changes.signals || changes.rungs || changes.chosenUntil || changes.tabs || changes.settings) showNow();
   if (changes.history || changes.settings) showHistory();
+  if (changes.settings) showLimits();
 });
 // Time moves the readout (returns roll off, a rest arrives) without a
 // storage change; coming back to the page redraws it.
@@ -204,4 +240,4 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') Promise.all([showNow(), showHistory()]);
 });
 
-await Promise.all([initSettings(), showWords(), showJournal(), showNow(), showHistory()]);
+await Promise.all([initSettings(), showLimits(), showWords(), showJournal(), showNow(), showHistory()]);

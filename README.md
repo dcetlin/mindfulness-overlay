@@ -23,14 +23,16 @@ After you edit a file, press the reload arrow on the extension's card. Tabs alre
 
 ## How it answers
 
-It watches four broad rhythms on each watched site. Each **signal** has a **limit**:
+It watches four broad rhythms on each watched site. Each **signal** has a **limit**, and each site has its own limits:
 
-| Signal | What it counts | Default limit |
-|---|---|---|
-| **chain** | videos (or single posts) opened, with no rest away from the site; feed pages don't break it | 4 |
-| **dwell** | minutes with a feed page visible and focused | 20 |
-| **returns** | arrivals on the site in the last hour (after 2+ minutes away) | 5 |
-| **hops** | searches with no video or post opened between them | 4 |
+| Signal | What it counts | youtube.com, and any other site | x.com |
+|---|---|---|---|
+| **chain** | videos (or single posts) opened, with no rest away from the site; feed pages don't break it | 4 | 15 |
+| **dwell** | minutes with a feed page visible and focused | 20 | 15 |
+| **returns** | arrivals on the site in the last hour (after 2+ minutes away) | 5 | 6 |
+| **hops** | searches with no video or post opened between them | 4 | 4 |
+
+These are the defaults. A post takes seconds where a video takes minutes, so X's chain sits higher; its feed is where it pulls, so its dwell sits lower. x.com and twitter.com are one site: a page on twitter.com counts toward x.com.
 
 **Drift** is the strongest signal over its limit. It climbs three **rungs**:
 
@@ -89,12 +91,14 @@ The page opens on two views of the data behind the signals:
 
 Below them, the settings:
 
-- **Limits** for chain, dwell, returns and hops.
+- **Limits**: each watched site has its own four sliders for chain, dwell, returns and hops. Each slider says whether its value is the site's *default* or the site's *own*: move it and it is the site's own. *Use defaults* gives the site its defaults back.
+
+  A site's defaults are what ships: 4, 20, 5 and 4 for any site, with x.com's own chain, dwell and returns over them. *Use defaults* always restores what ships. Limits saved before sites had their own become youtube.com's own (and any other watched site's), where they differ from what ships; x.com keeps what ships for it. A site taken off the watched list keeps its own limits, for if it comes back.
 - **Breath hold**: seconds to press and hold at the pause (default 15).
 - **Chosen window**: quiet minutes after "Back, on purpose" (default 15).
 - **Top rung**: *held breath* (default; the choice comes after the hold) or *invitation only* (the choice is offered beside the ring after a moment).
 - **Walk** (`walkTab`): *leave the tab veiled* (default) or *close the tab*. It applies to the Walk practice and to "Step away" after a pause.
-- **Watched sites**: one per line, youtube.com, x.com and twitter.com by default. A new site asks for permission to run there; removing one gives the permission back.
+- **Watched sites**: one per line, youtube.com and x.com by default. Watching x.com watches twitter.com too, under the same limits and counts. A new site asks for permission to run there; removing one gives the permission back.
 - **Journal**: lines you write from the veil. *Export* saves them as a text file; *Clear* deletes them.
 
 ## What is and isn't recorded
@@ -118,7 +122,7 @@ Never recorded: page titles, page text, anything you type on a page (the key you
 | `storage` | Signals, settings, words, journal lines and the daily tallies, all local. |
 | `alarms` | One alarm a minute, only while a watched tab is visible and focused, to count dwell. The service worker sleeps between events. |
 | `scripting` | Registers the page script for exactly the watched sites, so no code runs anywhere else, and adds it to watched tabs already open at install. |
-| Host access to `youtube.com`, `x.com`, `twitter.com` (https) | To show the overlay there and see those tabs change page, including in-page navigation. |
+| Host access to `youtube.com`, `x.com`, `twitter.com` (https) | To show the overlay there and see those tabs change page, including in-page navigation. twitter.com is x.com under its old name. |
 | Optional host access (`https://*/*`) | Asked per site, only when you add one to the watched list. |
 
 One packaged file is web-accessible: `src/overlay/overlay.css`, so the page script can read the overlay's look into its closed shadow root. Chrome serves it at a random address made fresh each browser session (`use_dynamic_url`), so a page can't probe for the extension by it.
@@ -182,8 +186,8 @@ flowchart LR
 | Path | What it holds |
 |---|---|
 | `src/core/vocabulary.js` | The names: signals, rungs, practices, moments, and their constants |
-| `src/core/settings.js` | What a person tunes: defaults, bounds, validation |
-| `src/core/sighting.js` | The inbound gate: URL (or a typed site) to site + kind of page |
+| `src/core/settings.js` | What a person tunes: defaults, bounds, validation; each site's limits |
+| `src/core/sighting.js` | The inbound gate: URL (or a typed site) to site + kind of page; twitter.com folded into x.com |
 | `src/core/cue.js` | The outbound gate: what a cue holds, every message page and shell trade |
 | `src/core/state.js` | `CoreState`: watched tabs and their attention, turned into signals per site; when a rung is due |
 | `src/core/signals.js` | Signal accounting for one site: chain, dwell, returns, hops, rest |
@@ -196,7 +200,7 @@ flowchart LR
 | `src/shell/page.js` | Content script: reports attention, shows cues, returns choices |
 | `src/shell/store.js` | Storage, under the vocabulary's names; the only module that touches it |
 | `src/shell/sites.js`, `words.js` | Site registration and permissions; reading the words files |
-| `src/shell/options/`, `src/shell/popup/` | Settings page (with the Now panel and the history strip) and toolbar popup |
+| `src/shell/options/`, `src/shell/popup/` | Settings page (with the Now panel, the history strip and the per-site Limits) and toolbar popup |
 
 ## Tests
 
@@ -207,7 +211,7 @@ npx playwright install chromium
 npm run test:e2e      # the unpacked extension in headless Chromium
 ```
 
-The end-to-end tests run in a throwaway profile. Stand-in pages are served over local HTTPS on the watched sites' own hostnames, and every other hostname resolves to nowhere, so nothing reaches the network. They navigate the way YouTube and X do (`history.pushState`), and check that each rung appears, that a let-go breath drains and a full one passes, that any held key passes it without the ring focused (and the page's own listeners never hear it), that a chosen window goes quiet, that a journal line is kept, that "close the tab" closes it, that an unwatched site gets nothing, that words precedence holds with a real `words.local.txt`, and that the options page follows the signals live and keeps today's tally.
+The end-to-end tests run in a throwaway profile. Stand-in pages are served over local HTTPS on the watched sites' own hostnames, and every other hostname resolves to nowhere, so nothing reaches the network. They navigate the way YouTube and X do (`history.pushState`), and check that each rung appears, that a let-go breath drains and a full one passes, that any held key passes it without the ring focused (and the page's own listeners never hear it), that a chosen window goes quiet, that a journal line is kept, that "close the tab" closes it, that an unwatched site gets nothing, that words precedence holds with a real `words.local.txt`, that the options page follows the signals live and keeps today's tally, that YouTube and X each climb at their own limits (and the Limits panel marks default and own, and resets), and that a twitter.com page counts toward x.com.
 
 `tools/icons.mjs` redraws the icons.
 

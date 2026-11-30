@@ -14,8 +14,8 @@ import { chromium } from 'playwright';
 export const EXTENSION_DIR = fileURLToPath(new URL('../../', import.meta.url));
 const FEED = readFileSync(new URL('./fixtures/feed.html', import.meta.url));
 
-/** Hostnames the fixture server answers for: two watched, one not. */
-export const HOSTS = ['www.youtube.com', 'x.com', 'example.org'];
+/** Hostnames the fixture server answers for: two watched sites (one under two names), one not. */
+export const HOSTS = ['www.youtube.com', 'x.com', 'twitter.com', 'example.org'];
 
 /** A local HTTPS server that answers every path with the stand-in feed. */
 export async function startFixtureServer() {
