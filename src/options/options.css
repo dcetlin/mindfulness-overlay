@@ -1,0 +1,50 @@
+/* Shared by the options page and the toolbar popup: the overlay's palette and voice. */
+:root{
+  --bg:#eef0f2; --surface:#ffffff; --ink:#1d2430; --muted:#5d6878; --line:#d5dae1;
+  --breath:#3d6f86; --breath-soft:#d6e6ec; --warn:#a0682a;
+  --f-voice:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --f-body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#12161d; --surface:#1a2029; --ink:#e3e7ec; --muted:#97a2b1; --line:#2c3441;
+  --breath:#8cc0d4; --breath-soft:#21343d; --warn:#d9a464; color-scheme:dark;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--f-body)}
+h1{font:400 clamp(28px,4vw,38px)/1.15 var(--f-voice);margin:0}
+h2{font:600 12.5px/1.4 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0}
+p{margin:0}
+.truth{font:italic 19px/1.45 var(--f-voice);max-width:46ch;border-left:2px solid var(--breath);padding-left:14px;margin-top:14px}
+.hint{font-size:13px;color:var(--muted)}
+.wrap{max-width:760px;margin:0 auto;padding:40px 16px 64px;display:grid;gap:28px}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;gap:14px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 22px}
+label.tune{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;font-size:14px}
+label.tune small{grid-column:1/-1;color:var(--muted);font-size:12.5px}
+label.tune output{font:12.5px var(--f-mono);color:var(--muted);font-variant-numeric:tabular-nums}
+label.tune input{grid-column:1/-1;accent-color:var(--breath);width:100%;margin:4px 0 0}
+fieldset{border:none;padding:0;margin:0;display:grid;gap:8px}
+legend{font-size:14px;font-weight:500;margin-bottom:6px;padding:0}
+.choice{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:baseline;font-size:14px}
+.choice input{accent-color:var(--breath);margin:0}
+.choice small{grid-column:2;color:var(--muted);font-size:12.5px}
+textarea{width:100%;font:13px/1.6 var(--f-mono);padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical}
+textarea.words{min-height:340px}
+textarea.sites{min-height:96px}
+textarea:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid var(--breath);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{font:500 14px var(--f-body);padding:8px 14px;border-radius:8px;border:1px solid var(--breath);background:var(--breath);color:var(--surface);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--breath)}
+.btn.warn{background:transparent;border-color:var(--line);color:var(--muted)}
+.btn:disabled{opacity:.5;cursor:default}
+.status{font:12.5px var(--f-mono);color:var(--muted)}
+.status.bad{color:var(--warn)}
+.sources{display:flex;flex-wrap:wrap;gap:6px;font:12px var(--f-mono)}
+.sources span{padding:2px 7px;border-radius:5px;border:1px solid var(--line);color:var(--muted)}
+.sources span.edits,.sources span.local{border-color:var(--breath);color:var(--breath);background:var(--breath-soft)}
+ul.plain{margin:0;padding-left:18px}
+ul.plain li{margin:3px 0}
+code{font:12.5px var(--f-mono);background:var(--bg);padding:1px 5px;border-radius:4px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mindfulness Overlay · Settings</title>
+  <link rel="stylesheet" href="options.css">
+  <script type="module" src="options.js"></script>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>Mindfulness Overlay</h1>
+    <p class="truth">Notice when attention has gone from chosen to pulled. Answer with the body, in your own words. Push back only as hard as the drift has earned.</p>
+  </header>
+
+  <section class="box" aria-labelledby="h-limits">
+    <h2 id="h-limits">Limits</h2>
+    <p class="hint">Drift is the strongest signal over its limit. At the limit: a whisper. Half again past it: a veil. Double: a pause.</p>
+    <div class="grid2">
+      <label class="tune">Chain <output data-for="limits.chain"></output>
+        <small>videos (or single posts) in a row</small>
+        <input type="range" name="limits.chain" min="1" max="20">
+      </label>
+      <label class="tune">Dwell <output data-for="limits.dwell" data-unit="min"></output>
+        <small>minutes in a feed</small>
+        <input type="range" name="limits.dwell" min="5" max="90" step="5">
+      </label>
+      <label class="tune">Returns <output data-for="limits.returns"></output>
+        <small>visits in an hour</small>
+        <input type="range" name="limits.returns" min="2" max="20">
+      </label>
+      <label class="tune">Hops <output data-for="limits.hops"></output>
+        <small>searches with nothing settling</small>
+        <input type="range" name="limits.hops" min="2" max="20">
+      </label>
+    </div>
+  </section>
+
+  <section class="box" aria-labelledby="h-pause">
+    <h2 id="h-pause">The pause</h2>
+    <div class="grid2">
+      <label class="tune">Breath hold <output data-for="holdSeconds" data-unit="sec"></output>
+        <small>how long to press and hold</small>
+        <input type="range" name="holdSeconds" min="5" max="120" step="5">
+      </label>
+      <label class="tune">Chosen window <output data-for="windowMinutes" data-unit="min"></output>
+        <small>quiet minutes when you go back on purpose</small>
+        <input type="range" name="windowMinutes" min="5" max="90" step="5">
+      </label>
+    </div>
+    <div class="grid2">
+      <fieldset>
+        <legend>Top rung</legend>
+        <label class="choice"><input type="radio" name="topRung" value="hold"> Held breath
+          <small>the page returns after one held breath</small></label>
+        <label class="choice"><input type="radio" name="topRung" value="invite"> Invitation only
+          <small>the choice is offered beside the ring</small></label>
+      </fieldset>
+      <fieldset>
+        <legend>Walk</legend>
+        <label class="choice"><input type="radio" name="walk" value="veil"> Leave the tab veiled
+          <small>it waits for you, under the veil</small></label>
+        <label class="choice"><input type="radio" name="walk" value="close"> Close the tab
+          <small>also when you step away after a pause</small></label>
+      </fieldset>
+    </div>
+  </section>
+
+  <section class="box" aria-labelledby="h-sites">
+    <h2 id="h-sites">Watched sites</h2>
+    <p class="hint">One per line. Subdomains count (youtube.com covers m.youtube.com). A new site asks for permission to run there.</p>
+    <textarea class="sites" id="sites" spellcheck="false" aria-labelledby="h-sites"></textarea>
+    <div class="row"><button class="btn" id="save-sites">Save sites</button><span class="status" id="sites-status" role="status"></span></div>
+  </section>
+
+  <section class="box" aria-labelledby="h-words">
+    <h2 id="h-words">Your words</h2>
+    <p class="hint">One phrase per line, under <code># whisper</code>, <code># veil</code>, <code># pause</code>, <code># breath</code>, <code># posture</code>, <code># walk</code> and <code># journal</code>. No line repeats twice running. Each group comes from the first place that has it: what you save here, then <code>words.local.txt</code> in the extension's folder, then the placeholders.</p>
+    <div class="sources" id="sources" aria-label="Where each group comes from"></div>
+    <textarea class="words" id="words" spellcheck="false" aria-labelledby="h-words"></textarea>
+    <div class="row">
+      <button class="btn" id="save-words">Save words</button>
+      <button class="btn ghost" id="revert-words">Forget my edits</button>
+      <span class="status" id="words-status" role="status"></span>
+    </div>
+  </section>
+
+  <section class="box" aria-labelledby="h-journal">
+    <h2 id="h-journal">Journal</h2>
+    <p class="hint">Lines you write from the veil stay in this browser. Export them whenever you like.</p>
+    <div class="row">
+      <button class="btn" id="export-journal">Export</button>
+      <button class="btn warn" id="clear-journal">Clear</button>
+      <span class="status" id="journal-status" role="status"></span>
+    </div>
+  </section>
+
+  <section class="box" aria-labelledby="h-kept">
+    <h2 id="h-kept">What is kept</h2>
+    <ul class="plain">
+      <li>Per watched site: four counts and the times of your visits in the last hour.</li>
+      <li>Your settings, your words, and the journal lines you write.</li>
+      <li>Never page titles, page text, keystrokes or addresses. Nothing leaves this browser.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

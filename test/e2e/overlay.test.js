@@ -1,0 +1,183 @@
+// End to end: the unpacked extension in headless Chromium, against stand-in
+// pages that navigate the way YouTube and X do. Each test gets a fresh
+// browser profile. Run: npm run test:e2e
+
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { startFixtureServer, launch, waitForRung, rungOf, spaGo, OVERLAY, EXTENSION_DIR } from './harness.js';
+
+const LIMITS = { chain: 2, dwell: 20, returns: 20, hops: 2 };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** @type {Awaited<ReturnType<typeof startFixtureServer>>} */
+let server;
+before(async () => {
+  server = await startFixtureServer();
+});
+after(async () => {
+  await server?.close();
+});
+
+/** Fresh browser with these settings, and a page open on a watched site. */
+async function open(url, settings) {
+  const browser = await launch(server.port);
+  await browser.settings({ limits: LIMITS, holdSeconds: 3, ...settings });
+  for (let i = 0; i < 50 && !(await browser.scriptsRegistered()).length; i++) await sleep(100);
+  const page = await browser.context.newPage();
+  await page.goto(url);
+  await sleep(500); // let the page script start and report
+  return { browser, page };
+}
+
+test('the chain climbs whisper, veil and pause; the held breath passes; back on purpose goes quiet', async () => {
+  const { browser, page } = await open('https://www.youtube.com/');
+  try {
+    assert.deepEqual((await browser.scriptsRegistered()).sort(), ['https://*.twitter.com/*', 'https://*.x.com/*', 'https://*.youtube.com/*']);
+
+    await spaGo(page, '/watch?v=1');
+    await spaGo(page, '/watch?v=2');
+    await waitForRung(page, 'whisper');
+    assert.equal(await page.evaluate((sel) => document.querySelector(sel).shadowRoot, OVERLAY), null, 'shadow root is closed');
+
+    await spaGo(page, '/watch?v=3');
+    await waitForRung(page, 'veil', 'practices');
+    assert.equal(await page.evaluate(() => document.body.inert), true, 'the page behind the veil is inert');
+
+    // "Keep watching" is disabled, and out of the focus loop, for four
+    // seconds; then it is the fifth stop after the four practices.
+    await sleep(4300);
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(`${OVERLAY}[data-rung=""]`, { state: 'attached' });
+    assert.equal(await page.evaluate(() => document.body.inert), false, 'the page is back');
+
+    await spaGo(page, '/watch?v=4');
+    await waitForRung(page, 'pause', 'hold');
+    await sleep(400); // the ring takes focus
+
+    // Let go early: the ring drains and the pause stays.
+    await page.keyboard.down('Space');
+    await sleep(1000);
+    await page.keyboard.up('Space');
+    await sleep(1200);
+    assert.deepEqual(await rungOf(page), { rung: 'pause', card: 'hold' });
+
+    // Hold the whole breath: the pause passes to the choice.
+    await page.keyboard.down('Space');
+    await waitForRung(page, 'pause', 'choice');
+    await page.keyboard.up('Space');
+    const passed = await browser.storage(['signals']);
+    assert.equal(passed.signals['youtube.com'].chain, 0, 'a passed pause resets the signals');
+
+    await sleep(400); // "Step away" takes focus
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter'); // Back, on purpose
+    await page.waitForSelector(`${OVERLAY}[data-rung=""]`, { state: 'attached' });
+    const { chosenUntil } = await browser.storage(['chosenUntil']);
+    assert.ok(chosenUntil > Date.now() + 14 * 60_000, 'a fifteen-minute chosen window is open');
+
+    // Inside the chosen window, more videos bring nothing.
+    for (let v = 5; v < 10; v++) await spaGo(page, `/watch?v=${v}`);
+    await sleep(1500);
+    assert.equal((await rungOf(page)).rung, '');
+    assert.equal((await browser.storage(['signals'])).signals['youtube.com'].chain, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('searches without settling veil on X, and a journal line is kept', async () => {
+  const { browser, page } = await open('https://x.com/home');
+  try {
+    // Arriving with the page in front of you is one return, and starts the dwell clock.
+    assert.equal((await browser.storage(['signals'])).signals['x.com'].returns.length, 1);
+    assert.equal(await browser.dwellAlarm(), true);
+    await spaGo(page, '/search?q=a');
+    await spaGo(page, '/search?q=b');
+    await waitForRung(page, 'whisper');
+    await spaGo(page, '/search?q=c');
+    await waitForRung(page, 'veil', 'practices');
+
+    await sleep(400); // focus lands on the first practice
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter'); // Journal
+    await waitForRung(page, 'veil', 'journal');
+    await sleep(400);
+    await page.keyboard.type('Looking for rest, finding noise.');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter'); // Done
+    await waitForRung(page, 'veil', 'end');
+
+    for (let i = 0; i < 20; i++) {
+      const { journal } = await browser.storage(['journal']);
+      if (journal?.length) break;
+      await sleep(100);
+    }
+    const { journal, signals } = await browser.storage(['journal', 'signals']);
+    assert.equal(journal.length, 1);
+    assert.equal(journal[0].line, 'Looking for rest, finding noise.');
+    assert.equal(signals['x.com'].hops, 0, 'a practice taken resets the signals');
+    await page.waitForSelector(`${OVERLAY}[data-rung=""]`, { state: 'attached', timeout: 5000 });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('invitation only offers the choice beside the ring; stepping away can close the tab', async () => {
+  const { browser, page } = await open('https://www.youtube.com/', { topRung: 'invite', walk: 'close', limits: { ...LIMITS, chain: 1 } });
+  try {
+    await spaGo(page, '/watch?v=1');
+    await waitForRung(page, 'whisper');
+    await spaGo(page, '/watch?v=2');
+    await waitForRung(page, 'pause', 'hold');
+    await sleep(400); // the ring takes focus
+    await page.keyboard.press('Tab'); // Step away, offered without a hold
+    const closed = page.waitForEvent('close', { timeout: 5000 });
+    await page.keyboard.press('Enter');
+    await closed;
+  } finally {
+    await browser.close();
+  }
+});
+
+test('nothing runs on a site that is not watched', async () => {
+  const { browser, page } = await open('https://example.org/', { limits: { ...LIMITS, chain: 1 } });
+  try {
+    for (let v = 1; v < 6; v++) await spaGo(page, `/watch?v=${v}`);
+    await sleep(1500);
+    assert.equal(await rungOf(page), null, 'no overlay element was ever added');
+    assert.equal(await browser.dwellAlarm(), false, 'no attention is being accounted');
+    const { signals = {} } = await browser.storage(['signals']);
+    assert.deepEqual(Object.keys(signals), []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('words: a words.local.txt beside the manifest wins over placeholders; options edits win over both', async () => {
+  // A copy of the extension, so the repo's own folder never holds a local words file.
+  const dir = mkdtempSync(join(tmpdir(), 'mo-e2e-ext-'));
+  for (const part of ['manifest.json', 'words.default.txt', 'src', 'icons']) cpSync(join(EXTENSION_DIR, part), join(dir, part), { recursive: true });
+  const plain = await launch(server.port, dir);
+  try {
+    assert.equal((await plain.wordsFrom()).whisper, 'default', 'with no local file, the placeholders speak');
+  } finally {
+    await plain.close();
+  }
+  writeFileSync(join(dir, 'words.local.txt'), '# whisper\nA line of my own.\n');
+  const browser = await launch(server.port, dir);
+  try {
+    let from = await browser.wordsFrom();
+    assert.equal(from.whisper, 'local');
+    assert.equal(from.veil, 'default', 'groups the local file lacks fall through');
+    await browser.editWords('# whisper\nEdited on the options page.\n');
+    from = await browser.wordsFrom();
+    assert.equal(from.whisper, 'edits');
+  } finally {
+    await browser.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

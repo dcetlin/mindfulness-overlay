@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Mindfulness Overlay</title>
+  <link rel="stylesheet" href="../options/options.css">
+  <style>
+    body{width:280px}
+    main{padding:16px;display:grid;gap:12px}
+    .voice{font:18px/1.35 var(--f-voice)}
+    a{color:var(--breath);font-size:13px}
+  </style>
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+<main>
+  <p class="voice" id="state" role="status"></p>
+  <div class="row">
+    <button class="btn" id="choose"></button>
+    <button class="btn ghost" id="end" hidden>End it</button>
+  </div>
+  <a href="#" id="settings">Settings, words and journal</a>
+</main>
+</body>
+</html>

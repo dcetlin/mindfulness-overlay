@@ -1,0 +1,95 @@
+// The gate between the browser and the core.
+//
+// sighting == watched site + page kind. It is the only thing about a page
+// that crosses into signal accounting. The URL stops here: nothing past this
+// module sees a title, a path, a query or a video id.
+
+/** @typedef {'watch' | 'search' | 'feed'} PageKind */
+/** @typedef {{ site: string, kind: PageKind }} Sighting */
+
+/**
+ * Which watched site a hostname belongs to, or null. "m.youtube.com" belongs
+ * to "youtube.com"; "notyoutube.com" does not.
+ * @param {string} hostname
+ * @param {readonly string[]} sites
+ * @returns {string | null}
+ */
+export function siteOf(hostname, sites) {
+  const host = hostname.toLowerCase();
+  for (const site of sites) {
+    if (host === site || host.endsWith('.' + site)) return site;
+  }
+  return null;
+}
+
+/**
+ * The broad kind of page a path is. Shared by YouTube and X, and by any site
+ * that follows the same shapes:
+ *   watch   a video or a single post (/watch, /shorts/…, /…/status/…)
+ *   search  a results page (/results, /search)
+ *   feed    anything else: home, timelines, channels, explore
+ * @param {string} pathname
+ * @returns {PageKind}
+ */
+export function kindOf(pathname) {
+  const p = pathname.toLowerCase();
+  if (p === '/watch' || p.startsWith('/watch/') || p.startsWith('/shorts/') || /\/status\/\d/.test(p)) return 'watch';
+  if (p === '/results' || p === '/search' || p.startsWith('/search/')) return 'search';
+  return 'feed';
+}
+
+/**
+ * @param {string} url
+ * @param {readonly string[]} sites
+ * @returns {Sighting | null} null when the URL is not on a watched site.
+ */
+export function toSighting(url, sites) {
+  const u = parse(url);
+  if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:')) return null;
+  const site = siteOf(u.hostname, sites);
+  return site ? { site, kind: kindOf(u.pathname) } : null;
+}
+
+/**
+ * A short fingerprint that tells one page from the next (one video from the
+ * next) without keeping the page's address. Used only to ignore repeat reports
+ * of the same page; held in session memory, never written to disk.
+ * @param {string} url
+ * @returns {string}
+ */
+export function pageKey(url) {
+  const u = parse(url);
+  if (!u) return '';
+  const v = u.searchParams.get('v') ?? u.searchParams.get('search_query') ?? u.searchParams.get('q') ?? '';
+  return fnv1a(u.hostname + u.pathname + '\u0000' + v);
+}
+
+/** @param {string} url */
+function parse(url) {
+  try {
+    return new URL(url);
+  } catch {
+    return null;
+  }
+}
+
+/** 32-bit FNV-1a, as hex: eight characters, not the page itself. */
+function fnv1a(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * The host permission and content-script match pattern for a watched site.
+ * "*." also matches the bare domain, so one pattern covers youtube.com,
+ * www.youtube.com and m.youtube.com.
+ * @param {string} site
+ * @returns {string}
+ */
+export function originFor(site) {
+  return `https://*.${site}/*`;
+}

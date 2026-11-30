@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "Mindfulness Overlay",
+  "version": "1.0.0",
+  "description": "Notices when attention on YouTube or X has gone from chosen to pulled, and invites you back to your body, in your own words.",
+  "minimum_chrome_version": "116",
+  "background": {
+    "service_worker": "src/shell/background.js",
+    "type": "module"
+  },
+  "permissions": ["storage", "alarms", "scripting"],
+  "host_permissions": [
+    "https://*.youtube.com/*",
+    "https://*.x.com/*",
+    "https://*.twitter.com/*"
+  ],
+  "optional_host_permissions": ["https://*/*"],
+  "action": {
+    "default_title": "Mindfulness Overlay",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "options_ui": {
+    "page": "src/options/options.html",
+    "open_in_tab": true
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  }
+}
