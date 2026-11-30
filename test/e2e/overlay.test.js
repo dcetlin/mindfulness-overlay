@@ -212,6 +212,60 @@ test('nothing runs on a site that is not watched', async () => {
   }
 });
 
+test('the options page shows the signals live, and today\'s tally; history clears', async () => {
+  const { browser, page } = await open('https://www.youtube.com/');
+  const options = browser.options; // opened before anything happened; it must follow on its own
+  const meter = (signal) => options.textContent(`#now [data-site="youtube.com"] [data-signal="${signal}"] .num`);
+  const today = () => options.textContent('#history [data-site="youtube.com"] .day-line');
+  const until = async (fn, want) => {
+    for (let i = 0; i < 50; i++) {
+      if (want.test(await fn())) return;
+      await sleep(100);
+    }
+    assert.match(await fn(), want);
+  };
+  try {
+    await until(() => meter('chain'), /^0 \/ 2$/);
+    await spaGo(page, '/watch?v=1');
+    await spaGo(page, '/watch?v=2');
+    await waitForRung(page, 'whisper');
+    await until(() => meter('chain'), /^2 \/ 2$/);
+    assert.equal(await options.textContent('#now [data-site="youtube.com"] .rungs [aria-current]'), 'whisper');
+    assert.match(await options.textContent('#now [data-site="youtube.com"] .run'), /^drift 1× \(chain\) · running since \d{1,2}:\d{2}(\s?[AP]M)?$/);
+    assert.equal(await meter('dwell'), '0 / 20');
+
+    await spaGo(page, '/watch?v=3');
+    await waitForRung(page, 'veil', 'practices');
+    await sleep(400); // focus lands on the first practice
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter'); // Posture
+    await waitForRung(page, 'veil', 'posture');
+    await sleep(400);
+    await page.keyboard.press('Enter'); // Done
+    await waitForRung(page, 'veil', 'end');
+
+    await until(today, /posture 1/);
+    assert.match(await today(), /^Today: \d+ min · whisper 1, veil 1 · posture 1 · 0 chosen windows · peaks: chain 3, dwell 0, returns 1, hops 0$/);
+    await until(() => meter('chain'), /^0 \/ 2$/);
+    assert.equal(await options.textContent('#now [data-site="youtube.com"] .rungs [aria-current]'), 'calm');
+    assert.equal(await options.locator('#history [data-site="youtube.com"] .day').count(), 14);
+
+    // One tab stop per strip; the arrow keys pick a day and the line follows.
+    await options.focus('#history [data-site="youtube.com"] .bars');
+    await options.keyboard.press('ArrowLeft');
+    assert.match(await today(), /^\w{3}, .+: 0 min · no rungs/, 'yesterday, nothing then');
+    await options.keyboard.press('End');
+    assert.match(await today(), /^Today: /);
+
+    options.once('dialog', (d) => d.accept());
+    await options.click('#clear-history');
+    await until(today, /^Today: 0 min · no rungs/);
+    assert.equal((await browser.storage(['history'])).history, undefined);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('if the overlay\'s look cannot load, it draws nothing rather than an unstyled cover', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mo-e2e-ext-'));
   for (const part of ['manifest.json', 'words.default.txt', 'src', 'icons']) cpSync(join(EXTENSION_DIR, part), join(dir, part), { recursive: true });

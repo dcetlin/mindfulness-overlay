@@ -7,8 +7,13 @@ import { mergeWords, formatWords, GROUPS } from '../../core/words.js';
 import { readWordsSources } from '../words.js';
 import { originFor } from '../sites.js';
 import {
-  loadSettings, saveSettings, saveWordsEdits, forgetWordsEdits, loadJournal, clearJournal, onStoreChange,
+  loadSettings, saveSettings, saveWordsEdits, forgetWordsEdits, loadJournal, clearJournal, loadCoreState, loadHistory,
+  onStoreChange,
 } from '../store.js';
+import { MESSAGE } from '../../core/cue.js';
+import { readoutChangesAt } from '../../core/readout.js';
+import { drawNow } from './now-panel.js';
+import { drawHistory } from './history-strip.js';
 
 /** @typedef {import('../../core/settings.js').Settings} Settings */
 
@@ -153,6 +158,33 @@ async function askClearJournal() {
   await showJournal();
 }
 
+// ── now and history ──────────────────────────────────────────────────────
+
+/** One timer, to the next moment the readout changes on its own; not a poll. */
+let nextChange = 0;
+
+async function showNow() {
+  const [state, settings] = await Promise.all([loadCoreState(), loadSettings()]);
+  const now = Date.now();
+  drawNow($('#now'), state, settings, now);
+  clearTimeout(nextChange);
+  const at = readoutChangesAt(state, settings, now);
+  if (at) nextChange = setTimeout(showNow, at - now + 50);
+}
+
+async function showHistory() {
+  const [history, settings] = await Promise.all([loadHistory(), loadSettings()]);
+  drawHistory($('#history'), history, settings.sites, Date.now());
+  /** @type {HTMLButtonElement} */ ($('#clear-history')).disabled = Object.keys(history).length === 0;
+}
+
+async function askClearHistory() {
+  if (!confirm('Clear the daily tallies kept in this browser?')) return;
+  // Through the worker, so the clear can't land between its read and write of the tally.
+  await chrome.runtime.sendMessage({ type: MESSAGE.clearHistory });
+  status('#history-status', 'Cleared.');
+}
+
 // ── wire up ──────────────────────────────────────────────────────────────
 
 $('#save-sites').addEventListener('click', saveSites);
@@ -160,8 +192,16 @@ $('#save-words').addEventListener('click', saveWords);
 $('#revert-words').addEventListener('click', revertWords);
 $('#export-journal').addEventListener('click', exportJournal);
 $('#clear-journal').addEventListener('click', askClearJournal);
+$('#clear-history').addEventListener('click', askClearHistory);
 onStoreChange((changes) => {
   if (changes.journal) showJournal();
+  if (changes.signals || changes.rungs || changes.chosenUntil || changes.tabs || changes.settings) showNow();
+  if (changes.history || changes.settings) showHistory();
+});
+// Time moves the readout (returns roll off, a rest arrives) without a
+// storage change; coming back to the page redraws it.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') Promise.all([showNow(), showHistory()]);
 });
 
-await Promise.all([initSettings(), showWords(), showJournal()]);
+await Promise.all([initSettings(), showWords(), showJournal(), showNow(), showHistory()]);

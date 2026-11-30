@@ -7,7 +7,7 @@
 // minute passed. This module turns those into signals per site, and says
 // when a rung is due. It never sees a URL.
 
-import { onPage, onArrive, onStay, afterPractice, signalValues, readSignals, emptySignals } from './signals.js';
+import { onPage, onArrive, onStay, onSeen, afterPractice, signalValues, readSignals, emptySignals } from './signals.js';
 import { driftOf, nextRung } from './drift.js';
 
 /** @typedef {import('./signals.js').SiteSignals} SiteSignals */
@@ -209,7 +209,7 @@ export function anyAttending(state) {
 function countOutsideWindow(next, site, now, seen, change) {
   const s = next.signals[site] ?? emptySignals();
   if (!inChosenWindow(next.chosenUntil, now)) next.signals[site] = change(s);
-  else next.signals[site] = seen ? { ...s, lastSeen: now } : s;
+  else next.signals[site] = seen ? onSeen(s, now) : s;
 }
 
 /**

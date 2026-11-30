@@ -7,7 +7,9 @@
 //   hops     searches with no item settling between them
 //
 // A rest (REST_MINUTES away) starts chain, dwell and hops over. Returns roll
-// off after an hour on their own. A practice taken clears everything.
+// off after an hour on their own. A practice taken clears every signal.
+//
+//   run == attention on a site since its last rest; runStart is when it began
 
 import { REST_MINUTES, RETURN_GAP_MINUTES, RETURNS_SPAN_MINUTES } from './vocabulary.js';
 
@@ -21,6 +23,7 @@ import { REST_MINUTES, RETURN_GAP_MINUTES, RETURNS_SPAN_MINUTES } from './vocabu
  *   hops: number,
  *   returns: number[],
  *   lastSeen: number,
+ *   runStart: number,
  * }} SiteSignals
  */
 
@@ -28,7 +31,7 @@ const MINUTE = 60_000;
 
 /** @returns {SiteSignals} */
 export function emptySignals() {
-  return { chain: 0, dwellMs: 0, hops: 0, returns: [], lastSeen: 0 };
+  return { chain: 0, dwellMs: 0, hops: 0, returns: [], lastSeen: 0, runStart: 0 };
 }
 
 /**
@@ -45,6 +48,7 @@ export function readSignals(raw) {
     hops: num(r.hops),
     returns: Array.isArray(r.returns) ? r.returns.filter((t) => typeof t === 'number') : [],
     lastSeen: num(r.lastSeen),
+    runStart: num(r.runStart),
   };
 }
 
@@ -56,7 +60,7 @@ export function readSignals(raw) {
  */
 export function afterRest(s, now) {
   if (s.lastSeen && now - s.lastSeen >= REST_MINUTES * MINUTE) {
-    return { ...s, chain: 0, dwellMs: 0, hops: 0 };
+    return { ...s, chain: 0, dwellMs: 0, hops: 0, runStart: 0 };
   }
   return s;
 }
@@ -89,7 +93,7 @@ export function onArrive(s, now) {
   const r = afterRest(s, now);
   const away = !r.lastSeen || now - r.lastSeen >= RETURN_GAP_MINUTES * MINUTE;
   const returns = recentReturns(r.returns, now);
-  return { ...r, returns: away ? [...returns, now] : returns, lastSeen: now };
+  return { ...r, returns: away ? [...returns, now] : returns, lastSeen: now, runStart: r.runStart || now };
 }
 
 /**
@@ -103,7 +107,7 @@ export function onArrive(s, now) {
  */
 export function onStay(s, ms, kind, now) {
   const add = kind === 'feed' && ms > 0 ? ms : 0;
-  return { ...s, dwellMs: s.dwellMs + add, lastSeen: now };
+  return { ...s, dwellMs: s.dwellMs + add, lastSeen: now, runStart: s.runStart || now - Math.max(0, ms) };
 }
 
 /**
@@ -129,10 +133,36 @@ function recentReturns(returns, now) {
 
 /**
  * A practice taken or a pause passed: every signal starts over. The site
- * stays "seen", so coming straight back is not counted as a return.
+ * stays "seen", so coming straight back is not counted as a return, and the
+ * run goes on: a practice is not a rest.
  * @param {SiteSignals} s
  * @returns {SiteSignals}
  */
 export function afterPractice(s) {
-  return { ...emptySignals(), lastSeen: s.lastSeen };
+  return { ...emptySignals(), lastSeen: s.lastSeen, runStart: s.runStart };
+}
+
+/**
+ * Attention on the site that counts nothing (inside a chosen window): the
+ * site is seen, and a run begins if none is going or a rest has passed.
+ * @param {SiteSignals} s
+ * @param {number} now
+ * @returns {SiteSignals}
+ */
+export function onSeen(s, now) {
+  const rested = s.lastSeen > 0 && now - s.lastSeen >= REST_MINUTES * MINUTE;
+  return { ...s, lastSeen: now, runStart: rested || !s.runStart ? now : s.runStart };
+}
+
+/**
+ * Where the site's run stands: never seen, resting since it was last seen
+ * (a rest or longer ago), or running since its run began.
+ * @param {SiteSignals} s
+ * @param {number} now
+ * @returns {{ phase: 'unseen' } | { phase: 'resting', since: number } | { phase: 'running', since: number }}
+ */
+export function runOf(s, now) {
+  if (!s.lastSeen) return { phase: 'unseen' };
+  if (now - s.lastSeen >= REST_MINUTES * MINUTE) return { phase: 'resting', since: s.lastSeen };
+  return { phase: 'running', since: s.runStart || s.lastSeen };
 }

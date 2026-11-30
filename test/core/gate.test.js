@@ -28,8 +28,9 @@ test('the page side speaks only the gate\'s message names', () => {
     assert.ok(used.length > 0, `${file} sends or reads messages`);
     for (const t of used) assert.ok(NAMES.includes(t), `${file}: '${t}' is not a MESSAGE name`);
   }
-  // Between them they cover every name: what one side sends, the other reads.
-  assert.deepEqual([...new Set(CLASSIC.flatMap((f) => typesIn(read(f))))].sort(), [...NAMES].sort());
+  // Between them they cover every message the page trades: what one side sends, the other reads.
+  const pageSide = [MESSAGE.cue, MESSAGE.attention, MESSAGE.practice, MESSAGE.chosenWindow];
+  assert.deepEqual([...new Set(CLASSIC.flatMap((f) => typesIn(read(f))))].sort(), [...pageSide].sort());
 });
 
 test('modules that can import the gate never spell a message name out', () => {

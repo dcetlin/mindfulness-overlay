@@ -15,9 +15,11 @@ import { toSighting, pageKey } from '../core/sighting.js';
 import { onTabPage, onTabAttention, onTick, onTabClosed, onPractice, onChosenWindow, rungDue, anyAttending } from '../core/state.js';
 import { cueFor, MESSAGE } from '../core/cue.js';
 import { mergeWords } from '../core/words.js';
+import { tallyUpdate, tallyPractice, tallyWindow } from '../core/history.js';
 import { PRACTICES } from '../core/vocabulary.js';
 import {
-  loadSettings, loadCoreState, saveCoreState, loadRotation, saveRotation, addJournalLine, pageSalt, onStoreChange, serially,
+  loadSettings, loadCoreState, saveCoreState, loadRotation, saveRotation, addJournalLine, loadHistory, clearHistory,
+  pageSalt, onStoreChange, serially,
 } from './store.js';
 import { readWordsSources } from './words.js';
 import { registerSites } from './sites.js';
@@ -26,6 +28,7 @@ import { registerSites } from './sites.js';
 /** @typedef {import('../core/vocabulary.js').Rung} Rung */
 /** @typedef {import('../core/vocabulary.js').Signal} Signal */
 /** @typedef {import('../core/state.js').CoreState} CoreState */
+/** @typedef {import('../core/history.js').History} History */
 
 const DWELL_ALARM = 'dwell';
 const JOURNAL_LINE_MAX = 2000;
@@ -47,7 +50,7 @@ chrome.tabs.onUpdated.addListener((tabId, info) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
-  step(() => update((state) => ({ state: onTabClosed(state, tabId, Date.now()) })));
+  step(() => update((state, now) => ({ state: onTabClosed(state, tabId, now) })));
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
@@ -64,8 +67,14 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       step(() => practice(message, tabId));
       return false;
     case MESSAGE.chosenWindow:
-      step(() => chooseWindow(message.minutes)).then(reply);
+      step(() => chooseWindow(message.minutes, tabId)).then(reply);
       return true;
+    case MESSAGE.clearHistory: {
+      // Only from the extension's own pages (the options page), never a content script.
+      const ours = sender.url?.startsWith(chrome.runtime.getURL('')) ?? false;
+      if (ours) step(clearHistory).then(() => reply({}));
+      return ours;
+    }
     default:
       return false;
   }
@@ -78,8 +87,8 @@ async function seePage(tabId, url) {
   const settings = await loadSettings();
   const sighting = toSighting(url, settings.sites);
   const key = sighting ? pageKey(url, await pageSalt()) : '';
-  await update((state) => {
-    const r = onTabPage(state, tabId, sighting, key, Date.now());
+  await update((state, now) => {
+    const r = onTabPage(state, tabId, sighting, key, now);
     return { state: r.state, due: r.site ? [[tabId, r.site]] : [] };
   }, settings);
 }
@@ -89,8 +98,7 @@ async function attend(tabId, url, attending) {
   const settings = await loadSettings();
   const sighting = toSighting(url, settings.sites);
   const key = sighting ? pageKey(url, await pageSalt()) : '';
-  await update((state) => {
-    const now = Date.now();
+  await update((state, now) => {
     // The page's own report also tells us where it is, in case it beat the tab event.
     const paged = onTabPage(state, tabId, sighting, key, now);
     const r = onTabAttention(paged.state, tabId, attending, now);
@@ -102,8 +110,8 @@ async function attend(tabId, url, attending) {
 /** Every minute while some watched tab has attention: account dwell. */
 async function tick() {
   const settings = await loadSettings();
-  await update((state) => {
-    const r = onTick(state, Date.now());
+  await update((state, now) => {
+    const r = onTick(state, now);
     return { state: r.state, due: r.tabs.map((id) => [Number(id), r.state.tabs[id].site]) };
   }, settings);
 }
@@ -111,7 +119,10 @@ async function tick() {
 /** A practice taken (or a pause passed): signals start over. */
 async function practice(message, tabId) {
   if (!PRACTICES.includes(message.practice)) return;
-  await update((state) => ({ state: onPractice(state) }));
+  await update((state, now) => {
+    const site = tabId != null ? state.tabs[tabId]?.site : undefined;
+    return { state: onPractice(state), record: (history) => (site ? tallyPractice(history, site, message.practice, now) : history) };
+  });
   if (message.practice === 'journal') await keepJournalLine(message.line);
   if (message.practice === 'walk' && tabId != null) {
     const settings = await loadSettings();
@@ -122,15 +133,19 @@ async function practice(message, tabId) {
 /**
  * Back on purpose, or declared from the toolbar: quiet for the chosen window.
  * @param {number | undefined} minutes  0 ends a window early; default from settings
+ * @param {number | undefined} tabId  the tab it was chosen on; none from the toolbar
  */
-async function chooseWindow(minutes) {
+async function chooseWindow(minutes, tabId) {
   const settings = await loadSettings();
   const length = typeof minutes === 'number' ? minutes : settings.windowMinutes;
   let until = 0;
-  await update((state) => {
-    const next = onChosenWindow(state, Date.now(), length);
+  await update((state, now) => {
+    const next = onChosenWindow(state, now, length);
     until = next.chosenUntil;
-    return { state: next };
+    // From the toolbar there is no tab; from a tab the worker doesn't know, no site to count it on.
+    const site = tabId == null ? null : state.tabs[tabId]?.site;
+    const counted = length > 0 && site !== undefined;
+    return { state: next, record: (history) => (counted ? tallyWindow(history, site ?? null, now) : history) };
   });
   return { chosenUntil: until };
 }
@@ -138,34 +153,37 @@ async function chooseWindow(minutes) {
 // ── plumbing ─────────────────────────────────────────────────────────────
 
 /**
- * Load the core state, apply one change, find any rungs now due, save,
- * and keep the dwell alarm running only while something has attention.
- * A change that leaves the state as it was (a tab that was never watched
- * closing, say) writes nothing to storage.
- * @param {(state: CoreState) => { state: CoreState, due?: Array<[number, string]> }} change
+ * Load the core state, apply one change, find any rungs now due, save it
+ * and the day's tally, and keep the dwell alarm running only while
+ * something has attention. A change that leaves the state as it was (a tab
+ * that was never watched closing, say) writes nothing to storage.
+ * @param {(state: CoreState, now: number) => {
+ *   state: CoreState,
+ *   due?: Array<[number, string]>,
+ *   record?: (history: History) => History,
+ * }} change  `record` tallies a fact the state alone doesn't show (a practice, a window)
  * @param {Settings} [known]
  */
 async function update(change, known) {
   const now = Date.now();
   const before = await loadCoreState();
-  let { state, due = [] } = change(before);
+  let { state, due = [], record } = change(before, now);
   // Unchanged state writes nothing, but the alarm still follows it: after a
   // browser restart an old alarm can outlive the session's tabs.
   if (state === before && !due.length) return keepDwellAlarm(anyAttending(state));
-  /** @type {Array<[number, Rung, Signal, number]>} */
+  /** @type {Array<{ tabId: number, site: string, rung: Rung, signal: Signal, value: number }>} */
   const cues = [];
-  if (due.length) {
-    const settings = known ?? (await loadSettings());
-    for (const [tabId, site] of due) {
-      const d = rungDue(state, site, settings.limits, now);
-      state = d.state;
-      if (d.show) cues.push([tabId, d.show, d.signal, d.value]);
-    }
-    await saveCoreState(state);
-    for (const [tabId, rung, signal, value] of cues) await sendCue(tabId, rung, signal, value, settings);
-  } else {
-    await saveCoreState(state);
+  const settings = due.length ? known ?? (await loadSettings()) : null;
+  for (const [tabId, site] of due) {
+    const d = rungDue(state, site, /** @type {Settings} */ (settings).limits, now);
+    state = d.state;
+    if (d.show) cues.push({ tabId, site, rung: d.show, signal: d.signal, value: d.value });
   }
+  const history = await loadHistory();
+  let next = tallyUpdate(history, { before, after: state, shown: cues, now });
+  if (record) next = record(next);
+  await saveCoreState(state, next !== history ? next : undefined);
+  for (const { tabId, rung, signal, value } of cues) await sendCue(tabId, rung, signal, value, /** @type {Settings} */ (settings));
   await keepDwellAlarm(anyAttending(state));
 }
 

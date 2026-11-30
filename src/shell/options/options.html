@@ -14,6 +14,21 @@
     <p class="truth">Notice when attention has gone from chosen to pulled. Answer with the body, in your own words. Push back only as hard as the drift has earned.</p>
   </header>
 
+  <section class="box" aria-labelledby="h-now">
+    <h2 id="h-now">Now</h2>
+    <div class="now" id="now"></div>
+  </section>
+
+  <section class="box" aria-labelledby="h-history">
+    <h2 id="h-history">The last 14 days</h2>
+    <p class="hint">Each bar is the minutes spent on the site that day. The dot under it is the highest rung shown that day: small for a whisper, larger for a veil, largest for a pause. Hover a day, or focus a strip and use the arrow keys, for that day's whole tally.</p>
+    <div class="history" id="history"></div>
+    <div class="row">
+      <button class="btn warn" id="clear-history">Clear history</button>
+      <span class="status" id="history-status" role="status"></span>
+    </div>
+  </section>
+
   <section class="box" aria-labelledby="h-limits">
     <h2 id="h-limits">Limits</h2>
     <p class="hint">Drift is the strongest signal over its limit. At the limit: a whisper. Half again past it: a veil. Double: a pause.</p>
@@ -99,7 +114,8 @@
   <section class="box" aria-labelledby="h-kept">
     <h2 id="h-kept">What is kept</h2>
     <ul class="plain">
-      <li>Per watched site: three counts, the times you arrived in the last hour, and when you were last there.</li>
+      <li>Per watched site: three counts, the times you arrived in the last hour, when you were last there, and when this run began.</li>
+      <li>Per watched site per day, for 30 days: minutes on the site, each signal's peak, how many of each rung and practice, and how many chosen windows; and per day, the chosen windows started from the toolbar. Only counts.</li>
       <li>Your settings, your words, and the journal lines you choose to write.</li>
       <li>Never page titles, page text, addresses or anything you type on a page. Nothing leaves this browser.</li>
     </ul>

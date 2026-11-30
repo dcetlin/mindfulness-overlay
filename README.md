@@ -76,6 +76,19 @@ A local file can hold only the groups you have written so far; the rest fall thr
 
 Open them from the toolbar popup, or from the extension's card (**Details → Extension options**).
 
+The page opens on two views of the data behind the signals:
+
+- **Now**: each watched site as the extension sees it at this moment. Each signal is a meter against its limit, filling at the pause (twice the limit). Under it: the drift, the rung that drift would bring, any chosen window, and when the current run began (a run is your time on a site since you were last away 10 minutes or more). It redraws whenever the numbers are saved, and at the moment a window ends, a rest arrives or a return rolls off the hour; it never polls.
+- **The last 14 days**: one quiet bar per day per site for minutes spent there, with a dot for the highest rung shown (larger for a higher rung). Hover a day, or focus a strip and use the arrow keys, for that day's whole tally. *Clear history* deletes the tallies.
+
+| Now | The last 14 days |
+|---|---|
+| ![The Now panel: per site, four meters against their limits, the rung drift would bring, and when the run began](docs/now.png) | ![The history strip: per site, one bar per day for minutes on the site, a dot for the highest rung](docs/history.png) |
+
+<sub>Sample data in a throwaway browser profile.</sub>
+
+Below them, the settings:
+
 - **Limits** for chain, dwell, returns and hops.
 - **Breath hold**: seconds to press and hold at the pause (default 15).
 - **Chosen window**: quiet minutes after "Back, on purpose" (default 15).
@@ -89,7 +102,9 @@ Open them from the toolbar popup, or from the extension's card (**Details → Ex
 Kept in `chrome.storage.local`, on this computer only:
 
 - per watched site: the chain, dwell and hops counts, the times of arrivals in the last hour, and when you were last there
+- per watched site: when its current run began (the first attention after a rest), for "since the last rest"
 - the rung last shown per site and when; the end of any chosen window
+- per watched site per day, for 30 days: minutes on the site, the peak of each signal, how many times each rung showed, how many of each practice you took, and how many chosen windows you started (plus chosen windows started from the toolbar, per day). Only these counts. Older days are dropped as new ones are written.
 - your settings, your words edits, which line each group used last, and your journal lines
 
 Kept in `chrome.storage.session` (memory, gone when the browser closes): for each open watched tab, the site, the kind of page (an item such as a video or a post, a search, or a feed), whether it has your attention, and an eight-character hash used to tell one video from the next. The hash is salted with a random value made fresh each browser session, so a guessed video or search can't be checked against it.
@@ -100,7 +115,7 @@ Never recorded: page titles, page text, anything you type on a page, full addres
 
 | Permission | Why |
 |---|---|
-| `storage` | Signals, settings, words and journal lines, all local. |
+| `storage` | Signals, settings, words, journal lines and the daily tallies, all local. |
 | `alarms` | One alarm a minute, only while a watched tab is visible and focused, to count dwell. The service worker sleeps between events. |
 | `scripting` | Registers the page script for exactly the watched sites, so no code runs anywhere else, and adds it to watched tabs already open at install. |
 | Host access to `youtube.com`, `x.com`, `twitter.com` (https) | To show the overlay there and see those tabs change page, including in-page navigation. |
@@ -143,21 +158,25 @@ flowchart LR
     drift["drift.js"]
     words["words.js"]
     settings["settings.js"]
+    readout["readout.js<br/>what Now shows"]
+    history["history.js<br/>daily tallies"]
     vocab["vocabulary.js"]
   end
   page -- "attention, choice" --> bg
   bg -- "cue" --> page
   page --> overlay
-  bg --> sighting & state & cue & words & vocab
+  bg --> sighting & state & cue & words & vocab & history
   bg --> store & sites & wsrc
-  ui --> store & sites & wsrc & sighting & settings & words & state & cue
+  ui --> store & sites & wsrc & sighting & settings & words & state & cue & readout & history & vocab
   ui -- "chosen window" --> bg
   wsrc --> store
-  store --> state & settings
+  store --> state & settings & history
+  readout --> signals & drift & state
+  history --> signals
   state --> signals & drift
   cue --> words & drift
   settings --> sighting
-  signals & drift & words & cue & settings --> vocab
+  signals & drift & words & cue & settings & readout & history --> vocab
 ```
 
 | Path | What it holds |
@@ -169,24 +188,26 @@ flowchart LR
 | `src/core/state.js` | `CoreState`: watched tabs and their attention, turned into signals per site; when a rung is due |
 | `src/core/signals.js` | Signal accounting for one site: chain, dwell, returns, hops, rest |
 | `src/core/drift.js` | Drift, rung selection, recurrence, signal lines |
+| `src/core/readout.js` | What the Now panel shows: each site's signals against limits, drift, the rung it would bring, the run |
+| `src/core/history.js` | The daily tally per site: time, peaks, rungs, practices, chosen windows; 30 days, pruned on write |
 | `src/core/words.js` | Words parsing, precedence and no-repeat rotation |
 | `src/overlay/overlay.js`, `overlay.css` | The look and its interactions, DOM only |
 | `src/shell/background.js` | Service worker: listeners, the flow from event to cue |
 | `src/shell/page.js` | Content script: reports attention, shows cues, returns choices |
 | `src/shell/store.js` | Storage, under the vocabulary's names; the only module that touches it |
 | `src/shell/sites.js`, `words.js` | Site registration and permissions; reading the words files |
-| `src/shell/options/`, `src/shell/popup/` | Settings page and toolbar popup |
+| `src/shell/options/`, `src/shell/popup/` | Settings page (with the Now panel and the history strip) and toolbar popup |
 
 ## Tests
 
 ```sh
 npm install           # only for the end-to-end tests (Playwright)
-npm test              # core, store and structure: drift, rungs, decay and reset, chosen window, words, the gates and layers
+npm test              # core, store and structure: drift, rungs, decay and reset, chosen window, words, history, the gates and layers
 npx playwright install chromium
 npm run test:e2e      # the unpacked extension in headless Chromium
 ```
 
-The end-to-end tests run in a throwaway profile. Stand-in pages are served over local HTTPS on the watched sites' own hostnames, and every other hostname resolves to nowhere, so nothing reaches the network. They navigate the way YouTube and X do (`history.pushState`), and check that each rung appears, that a let-go breath drains and a full one passes, that a chosen window goes quiet, that a journal line is kept, that "close the tab" closes it, that an unwatched site gets nothing, and that words precedence holds with a real `words.local.txt`.
+The end-to-end tests run in a throwaway profile. Stand-in pages are served over local HTTPS on the watched sites' own hostnames, and every other hostname resolves to nowhere, so nothing reaches the network. They navigate the way YouTube and X do (`history.pushState`), and check that each rung appears, that a let-go breath drains and a full one passes, that a chosen window goes quiet, that a journal line is kept, that "close the tab" closes it, that an unwatched site gets nothing, that words precedence holds with a real `words.local.txt`, and that the options page follows the signals live and keeps today's tally.
 
 `tools/icons.mjs` redraws the icons.
 
