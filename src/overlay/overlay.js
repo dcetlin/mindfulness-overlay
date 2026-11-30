@@ -17,7 +17,7 @@
   // Bumped whenever create()'s hooks, the cue it reads or what the person
   // does with it change. After an update, an open tab still holds the old
   // copy's global; a newer page script must not pair with it.
-  const VERSION = 3;
+  const VERSION = 4;
   if (globalThis.mindfulnessOverlay?.version === VERSION) return;
 
   // What the shell hands the overlay (a cue) and what it hands back (a
@@ -25,6 +25,7 @@
   // here use its MESSAGE names; test/core/gate.test.js holds them to it.
   /** @typedef {import('../core/cue.js').Cue} Cue */
   /** @typedef {import('../core/cue.js').Offer} Offer */
+  /** @typedef {import('../core/vocabulary.js').Practice} Practice */
   /** @typedef {import('../core/cue.js').Choice} Choice */
   /** @typedef {import('../core/cue.js').Dismissal} Dismissal */
   /**
@@ -202,6 +203,35 @@
       ke.preventDefault();
     });
 
+    // While the cover is up, the site's listeners on its document (and
+    // below) hear no key but those the browser keeps: Tab, Escape, and chords
+    // with Ctrl, Alt or Cmd (#9). A site's own capture listener on the
+    // window, if it was added first, still runs first. Only the
+    // event's way to the site's listeners is stopped, never what the key
+    // does, so typing a journal line and pressing a button still work, and
+    // the overlay's own listeners on the window still hear it. A keyup is
+    // kept from the site only if its keydown was, so the site never misses
+    // the release of a key it saw go down.
+    /** @type {Set<string>} */
+    const keptFromSite = new Set();
+    /** @param {KeyboardEvent} e */
+    const keyName = (e) => e.code || e.key.toLowerCase();
+    /** @param {KeyboardEvent} e */
+    const browserKeeps = (e) => e.key === 'Tab' || e.key === 'Escape' || e.ctrlKey || e.altKey || e.metaKey;
+    for (const type of ['keydown', 'keypress']) {
+      window.addEventListener(type, (e) => {
+        const ke = /** @type {KeyboardEvent} */ (e);
+        if (!coverOpen || browserKeeps(ke)) return;
+        ke.stopPropagation();
+        keptFromSite.add(keyName(ke));
+      }, { capture: true });
+    }
+    window.addEventListener('keyup', (e) => {
+      if (keptFromSite.delete(keyName(/** @type {KeyboardEvent} */ (e)))) e.stopPropagation();
+    }, { capture: true });
+    // A key let go while the window is elsewhere sends no keyup here.
+    window.addEventListener('blur', () => keptFromSite.clear());
+
     return s;
   }
 
@@ -223,24 +253,58 @@
 
   // ── veil ─────────────────────────────────────────────────────────────────
 
-  /** @param {Stage} s @param {Cue} cue */
+  /**
+   * One practice featured, with its icon, its words and a one-line action;
+   * the other three beside it as small icons, one tap each. Keep watching is
+   * always offered, after a wait that grows with each one in this run.
+   * @param {Stage} s @param {Cue} cue
+   */
   function showVeil(s, cue) {
     s.openCover('dim');
     s.mark('veil', 'practices');
+    const featured = cue.offers.find((o) => o.practice === cue.featured) ?? cue.offers[0];
+    s.host.dataset.featured = featured.practice;
     const card = el('div', 'card');
     card.append(el('span', 'signal', cue.signalLine), el('p', 'phrase', cue.phrase));
-    const grid = el('div', 'practices');
+    const feature = button('feature', '', () => takePractice(s, cue, featured, card));
+    const text = el('span', 'feature-text');
+    text.append(el('span', 'label', featured.label), el('span', 'words', featured.lines[0] ?? ''), el('span', 'action', featured.hint));
+    feature.append(icon(featured.practice), text);
+    const others = el('div', 'others');
     for (const offer of cue.offers) {
-      const b = button('', offer.label, () => takePractice(s, cue, offer, card));
-      b.append(el('small', '', offer.hint));
-      grid.append(b);
+      if (offer === featured) continue;
+      const b = button('', '', () => takePractice(s, cue, offer, card));
+      b.append(icon(offer.practice), el('span', '', offer.label));
+      others.append(b);
     }
-    card.append(grid, waitingButton(s, 'Keep watching', () => {
+    card.append(feature, others, keepWatching(s, cue));
+    s.cover.replaceChildren(card);
+    s.focusSoon(feature);
+  }
+
+  /**
+   * Keep watching: always there, dearer each time in the same run. It crosses
+   * to the shell as a choice (one more in the run) and leaves as a dismissal.
+   * @param {Stage} s @param {Cue} cue
+   */
+  function keepWatching(s, cue) {
+    const row = el('div', 'keep');
+    const tick = el('span', 'tick');
+    const b = waitingButton(s, 'Keep watching', () => {
+      s.onChoice({ type: 'keep-watching' });
       s.onDismiss('keep-watching');
       s.close();
-    }));
-    s.cover.replaceChildren(card);
-    s.focusSoon(grid.querySelector('button'));
+    }, cue.keepWaitSeconds * 1000);
+    // Each second's text is timed from the start, so the count can't drift
+    // from the button's own wait.
+    const wait = cue.keepWaitSeconds;
+    for (let i = 0; i <= wait; i++) {
+      const left = wait - i;
+      s.later(() => (tick.textContent = left > 0 ? `${left}s` : cue.kept ? `kept watching ${cue.kept}× this run` : ''), i * 1000);
+    }
+    tick.textContent = `${wait}s`;
+    row.append(b, tick);
+    return row;
   }
 
   /** @param {Stage} s @param {Cue} cue @param {Offer} offer @param {HTMLElement} card */
@@ -250,6 +314,7 @@
     s.clearTimers();
     s.mark('veil', practice);
     const d = el('div', 'detail');
+    d.append(icon(practice));
     /** @type {HTMLTextAreaElement | null} */
     let journal = null;
     if (practice === 'posture') {
@@ -266,9 +331,8 @@
     }
     const row = el('div', 'row-btns');
     row.append(button('btn', practice === 'walk' ? 'Going' : 'Done', () => {
-      if (practice === 'walk') return leave(s, cue);
       s.onChoice({ type: 'practice', practice, ...(journal ? { line: journal.value } : {}) });
-      endCard(s, 'thanks', cue.moments.thanks);
+      afterwards(s, cue, practice);
     }));
     d.append(row);
     card.replaceChildren(d);
@@ -292,7 +356,7 @@
       el('p', 'phrase', breath ? breath.lines[0] ?? '' : cue.phrase),
       holdRing(s, cue.holdSeconds, () => {
         s.onChoice({ type: 'practice', practice: 'breath' });
-        showChoice(s, cue, card);
+        afterwards(s, cue, 'breath');
       }),
     );
     // Invitation only: the choice is offered beside the ring after a moment.
@@ -449,10 +513,18 @@
     return ring;
   }
 
-  /** @param {Stage} s @param {Cue} cue @param {HTMLElement} card */
-  function showChoice(s, cue, card) {
-    s.mark('pause', 'choice');
-    card.replaceChildren(el('p', 'phrase', cue.moments.choose), choiceRow(s, cue));
+  /**
+   * Step away, or Back on purpose. After a held breath the cover is already
+   * dark, and it is not opened again: that would drop the hold's listeners
+   * while its key may still be down (holdRing).
+   * @param {Stage} s @param {Cue} cue
+   */
+  function showChoice(s, cue) {
+    if (!s.cover.classList.contains('dark')) s.openCover('dark');
+    s.mark(s.host.dataset.rung || 'pause', 'choice');
+    const card = el('div', 'card');
+    card.append(el('p', 'phrase', cue.moments.choose), choiceRow(s, cue));
+    s.cover.replaceChildren(card);
     s.focusSoon(card.querySelector('button'));
   }
 
@@ -460,7 +532,7 @@
   function choiceRow(s, cue) {
     const row = el('div', 'row-btns');
     row.append(
-      button('btn', 'Step away', () => leave(s, cue)),
+      button('btn', 'Step away', () => stepAway(s, cue)),
       button('btn ghost', `Back, on purpose · ${cue.windowMinutes} min`, () => {
         s.onChoice({ type: 'chosen-window' });
         s.onDismiss('on-purpose');
@@ -470,14 +542,42 @@
     return row;
   }
 
-  // ── leaving, and thanks ──────────────────────────────────────────────────
+  // ── afterwards, leaving, and thanks ──────────────────────────────────────
 
-  /** Walk, or Step away: the same act of leaving the screen. @param {Stage} s @param {Cue} cue */
-  function leave(s, cue) {
+  /**
+   * A practice is done (the shell has it, and every signal starts over):
+   * what the page does now is that practice's afterwards.
+   * @param {Stage} s @param {Cue} cue @param {Practice} practice
+   */
+  function afterwards(s, cue, practice) {
+    const next = cue.afterwards[practice];
+    if (next === 'choose') return showChoice(s, cue);
+    if (next === 'back') return endCard(s, 'thanks', cue.moments.thanks);
+    leaving(s, cue, next);
+  }
+
+  /**
+   * Step away, after a pause: leaving, as a walk. It follows walk's
+   * afterwards where that leaves the screen (close), and otherwise waits
+   * veiled: back or choose would not be leaving.
+   * @param {Stage} s @param {Cue} cue
+   */
+  function stepAway(s, cue) {
+    // The breath is over, held or not: on an invitation-only pause, Step away
+    // comes before any hold, and the ring must not go on listening under the
+    // card that follows (endCard keeps a dark cover as it is).
+    s.clearTimers();
     s.onChoice({ type: 'practice', practice: 'walk' });
-    // With walkTab 'closed', the shell closes the tab; until then, or if it
-    // can't, the tab waits under the cover like the default.
-    endCard(s, 'leave', cue.moments.leave, cue.walkTab === 'closed' ? '' : 'the tab will wait, veiled');
+    leaving(s, cue, cue.afterwards.walk === 'close' ? 'close' : 'veiled');
+  }
+
+  /**
+   * The page waits under the cover, or the shell closes the tab; until it
+   * does, or if it can't, the tab waits the same way.
+   * @param {Stage} s @param {Cue} cue @param {'veiled' | 'close'} how
+   */
+  function leaving(s, cue, how) {
+    endCard(s, 'leave', cue.moments.leave, how === 'veiled' ? 'the tab will wait, veiled' : '');
   }
 
   /**
@@ -488,7 +588,9 @@
    * @param {string} [note]  fixed text under it
    */
   function endCard(s, kind, line, note = '') {
-    s.openCover('dark');
+    // Not reopened when already dark: after a held breath, the hold's key may
+    // still be down (see showChoice).
+    if (!s.cover.classList.contains('dark')) s.openCover('dark');
     s.mark(s.host.dataset.rung || 'veil', 'end');
     const card = el('div', 'card');
     card.append(el('p', 'end', line));
@@ -501,14 +603,37 @@
 
   // ── small parts ──────────────────────────────────────────────────────────
 
-  /** A quiet button that can be pressed only after a wait. @param {Stage} s @param {string} label @param {() => void} fn */
-  function waitingButton(s, label, fn) {
+  /**
+   * The four practices, as thin line drawings on a 24-unit grid. Strokes take
+   * the colour around them; overlay.css sets their weight per size, so each
+   * reads at 24px and at 44px. Fixed markup, never built from words.
+   * @type {Readonly<Record<Practice, string>>}
+   */
+  const ICONS = Object.freeze({
+    breath: '<path d="M3 9h11a3 3 0 1 0-3-3"/><path d="M3 13h15a3 3 0 1 1-3 3"/><path d="M3 17h6"/>',
+    posture: '<circle cx="12" cy="4" r="2.2"/><path d="M12 7v7.5M6.5 9.5h11M12 14.5l-3.5 6.5M12 14.5l3.5 6.5"/>',
+    walk: '<circle cx="14" cy="4" r="2.2"/><path d="M13 7l-2 6.5 3.5 3.5 .5 4M11 13.5l-3.5 7.5M12.5 8.5l3.5 3M12.5 8.5l-4 2.5"/>',
+    journal: '<path d="M5 4h10a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M9 8h5M9 11h4"/><path d="M20 5l-6 9-1.5 2.5L15 15l6-9z"/>',
+  });
+
+  /** @param {Practice} practice */
+  function icon(practice) {
+    const span = el('span', 'icon');
+    span.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[practice]}</svg>`;
+    return span;
+  }
+
+  /**
+   * A quiet button that can be pressed only after a wait.
+   * @param {Stage} s @param {string} label @param {() => void} fn @param {number} [ms]
+   */
+  function waitingButton(s, label, fn, ms = WAIT_MS) {
     const b = el('button', 'waiting', label);
     b.disabled = true;
     s.later(() => {
       b.disabled = false;
       b.classList.add('ready');
-    }, WAIT_MS);
+    }, ms);
     b.addEventListener('click', fn);
     return b;
   }

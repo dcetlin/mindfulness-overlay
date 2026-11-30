@@ -9,9 +9,11 @@
 // A rest (REST_MINUTES away) starts chain, dwell and hops over. Returns roll
 // off after an hour on their own. A practice taken clears every signal.
 //
-//   run == attention on a site since its last rest; runStart is when it began
+//   run  == attention on a site since its last rest; runStart is when it began
+//   kept == Keep watchings in this run; a rest or a practice (and so a
+//           chosen window) resets it, and it never resets a signal
 
-import { REST_MINUTES, RETURN_GAP_MINUTES, RETURNS_SPAN_MINUTES } from './vocabulary.js';
+import { REST_MINUTES, RETURN_GAP_MINUTES, RETURNS_SPAN_MINUTES, KEEP_WAIT_SECONDS } from './vocabulary.js';
 
 /** @typedef {import('./vocabulary.js').Signal} Signal */
 /** @typedef {import('./sighting.js').PageKind} PageKind */
@@ -24,6 +26,7 @@ import { REST_MINUTES, RETURN_GAP_MINUTES, RETURNS_SPAN_MINUTES } from './vocabu
  *   returns: number[],
  *   lastSeen: number,
  *   runStart: number,
+ *   kept: number,
  * }} SiteSignals
  */
 
@@ -31,7 +34,7 @@ const MINUTE = 60_000;
 
 /** @returns {SiteSignals} */
 export function emptySignals() {
-  return { chain: 0, dwellMs: 0, hops: 0, returns: [], lastSeen: 0, runStart: 0 };
+  return { chain: 0, dwellMs: 0, hops: 0, returns: [], lastSeen: 0, runStart: 0, kept: 0 };
 }
 
 /**
@@ -49,6 +52,7 @@ export function readSignals(raw) {
     returns: Array.isArray(r.returns) ? r.returns.filter((t) => typeof t === 'number') : [],
     lastSeen: num(r.lastSeen),
     runStart: num(r.runStart),
+    kept: num(r.kept),
   };
 }
 
@@ -60,7 +64,7 @@ export function readSignals(raw) {
  */
 export function afterRest(s, now) {
   if (s.lastSeen && now - s.lastSeen >= REST_MINUTES * MINUTE) {
-    return { ...s, chain: 0, dwellMs: 0, hops: 0, runStart: 0 };
+    return { ...s, chain: 0, dwellMs: 0, hops: 0, runStart: 0, kept: 0 };
   }
   return s;
 }
@@ -151,7 +155,37 @@ export function afterPractice(s) {
  */
 export function onSeen(s, now) {
   const rested = s.lastSeen > 0 && now - s.lastSeen >= REST_MINUTES * MINUTE;
-  return { ...s, lastSeen: now, runStart: rested || !s.runStart ? now : s.runStart };
+  return { ...s, lastSeen: now, runStart: rested || !s.runStart ? now : s.runStart, kept: rested ? 0 : s.kept };
+}
+
+/**
+ * Keep watching, chosen on the veil: one more in this run. Nothing else
+ * changes; the signals go on climbing.
+ * @param {SiteSignals} s
+ * @param {number} now
+ * @returns {SiteSignals}
+ */
+export function onKeepWatching(s, now) {
+  const r = afterRest(s, now);
+  return { ...r, kept: r.kept + 1 };
+}
+
+/**
+ * The Keep watchings in this run, now (a rest since resets them).
+ * @param {SiteSignals} s
+ * @param {number} now
+ */
+export function keptOf(s, now) {
+  return afterRest(s, now).kept;
+}
+
+/**
+ * How long Keep watching waits, in seconds, after this many in the run:
+ * KEEP_WAIT_SECONDS times one more. 4, 8, 12…
+ * @param {number} kept
+ */
+export function keepWaitSeconds(kept) {
+  return KEEP_WAIT_SECONDS * (1 + kept);
 }
 
 /**

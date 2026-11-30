@@ -12,10 +12,11 @@
 // through store.js.
 
 import { toSighting, pageKey } from '../core/sighting.js';
-import { onTabPage, onTabAttention, onTick, onTabClosed, onPractice, onChosenWindow, rungDue, anyAttending } from '../core/state.js';
+import { onTabPage, onTabAttention, onTick, onTabClosed, onPractice, onChosenWindow, onKeepWatching, rungDue, anyAttending } from '../core/state.js';
+import { keptOf, emptySignals } from '../core/signals.js';
 import { cueFor, MESSAGE } from '../core/cue.js';
 import { mergeWords } from '../core/words.js';
-import { tallyUpdate, tallyPractice, tallyWindow } from '../core/history.js';
+import { tallyUpdate, tallyPractice, tallyWindow, tallyKeepWatching } from '../core/history.js';
 import { PRACTICES } from '../core/vocabulary.js';
 import { limitsFor } from '../core/settings.js';
 import {
@@ -28,6 +29,7 @@ import { registerSites } from './sites.js';
 /** @typedef {import('../core/settings.js').Settings} Settings */
 /** @typedef {import('../core/vocabulary.js').Rung} Rung */
 /** @typedef {import('../core/vocabulary.js').Signal} Signal */
+/** @typedef {import('../core/vocabulary.js').Practice} Practice */
 /** @typedef {import('../core/state.js').CoreState} CoreState */
 /** @typedef {import('../core/history.js').History} History */
 
@@ -69,6 +71,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       return false;
     case MESSAGE.practice:
       step(() => practice(message, tabId));
+      return false;
+    case MESSAGE.keepWatching:
+      step(() => keepWatching(tabId));
       return false;
     case MESSAGE.chosenWindow:
       step(() => chooseWindow(message.minutes, tabId)).then(reply);
@@ -128,10 +133,19 @@ async function practice(message, tabId) {
     return { state: onPractice(state), record: (history) => (site ? tallyPractice(history, site, message.practice, now) : history) };
   });
   if (message.practice === 'journal') await keepJournalLine(message.line);
-  if (message.practice === 'walk' && tabId != null) {
-    const settings = await loadSettings();
-    if (settings.walkTab === 'closed') await chrome.tabs.remove(tabId).catch(() => {});
+  // Afterwards, close: the tab goes. (Step away after a pause is a walk.)
+  if (tabId != null && (await loadSettings()).afterwards[/** @type {Practice} */ (message.practice)] === 'close') {
+    await chrome.tabs.remove(tabId).catch(() => {});
   }
+}
+
+/** Keep watching, chosen on a veil: one more in the site's run, and in today's tally. */
+async function keepWatching(tabId) {
+  await update((state, now) => {
+    const site = tabId != null ? state.tabs[tabId]?.site : undefined;
+    if (!site) return { state };
+    return { state: onKeepWatching(state, site, now), record: (history) => tallyKeepWatching(history, site, now) };
+  });
 }
 
 /**
@@ -175,26 +189,30 @@ async function update(change, known) {
   // Unchanged state writes nothing, but the alarm still follows it: after a
   // browser restart an old alarm can outlive the session's tabs.
   if (state === before && !due.length) return keepDwellAlarm(anyAttending(state));
-  /** @type {Array<{ tabId: number, site: string, rung: Rung, signal: Signal, value: number }>} */
+  /** @type {Array<{ tabId: number, site: string, rung: Rung, signal: Signal, value: number, kept: number }>} */
   const cues = [];
   const settings = due.length ? known ?? (await loadSettings()) : null;
   for (const [tabId, site] of due) {
     const d = rungDue(state, site, limitsFor(/** @type {Settings} */ (settings), site), now);
     state = d.state;
-    if (d.show) cues.push({ tabId, site, rung: d.show, signal: d.signal, value: d.value });
+    if (d.show) cues.push({ tabId, site, rung: d.show, signal: d.signal, value: d.value, kept: keptOf(state.signals[site] ?? emptySignals(), now) });
   }
   const history = await loadHistory();
   let next = tallyUpdate(history, { before, after: state, shown: cues, now });
   if (record) next = record(next);
   await saveCoreState(state, next !== history ? next : undefined);
-  for (const { tabId, rung, signal, value } of cues) await sendCue(tabId, rung, signal, value, /** @type {Settings} */ (settings));
+  for (const { tabId, rung, signal, value, kept } of cues) await sendCue(tabId, { rung, signal, value, kept }, /** @type {Settings} */ (settings));
   await keepDwellAlarm(anyAttending(state));
 }
 
-/** @param {number} tabId @param {Rung} rung @param {Signal} signal @param {number} value @param {Settings} settings */
-async function sendCue(tabId, rung, signal, value, settings) {
+/**
+ * @param {number} tabId
+ * @param {{ rung: Rung, signal: Signal, value: number, kept: number }} due  kept: the site's Keep watchings this run
+ * @param {Settings} settings
+ */
+async function sendCue(tabId, { rung, signal, value, kept }, settings) {
   const words = mergeWords(await readWordsSources()).words;
-  const { cue, rotation } = cueFor({ rung, signal, value, words, rotation: await loadRotation(), settings });
+  const { cue, rotation } = cueFor({ rung, signal, value, kept, words, rotation: await loadRotation(), settings });
   await saveRotation(rotation);
   /** @type {import('../core/cue.js').Message} */
   const message = { type: MESSAGE.cue, cue };

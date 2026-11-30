@@ -6,10 +6,9 @@ const SITES = DEFAULT_SETTINGS.sites;
 
 test('settings normalize: defaults fill gaps, numbers clamp, junk falls back', () => {
   assert.deepEqual(normalizeSettings(undefined), { ...DEFAULT_SETTINGS, siteLimits: {}, sites: [...SITES] });
-  const s = normalizeSettings({ holdSeconds: 9999, topRung: 'invite', walkTab: 'closed' });
+  const s = normalizeSettings({ holdSeconds: 9999, topRung: 'invite' });
   assert.equal(s.holdSeconds, 120);
   assert.equal(s.topRung, 'invite');
-  assert.equal(s.walkTab, 'closed');
   assert.equal(normalizeSettings({ topRung: 'wall' }).topRung, 'hold');
   assert.equal('limits' in normalizeSettings({ limits: { chain: 2 } }), false, 'no stored limits for every site any more');
 });
@@ -59,4 +58,13 @@ test("v1 limits become each site's own, except where a site ships its own; Use d
   assert.deepEqual(wide.siteLimits, { 'youtube.com': { dwell: 25, chain: 9 }, 'reddit.com': { chain: 6, dwell: 25 } }, 'a limit set since wins; junk is ignored');
   assert.deepEqual(normalizeSettings({ limits: DEFAULT_LIMITS }).siteLimits, {}, 'v1 limits as shipped: nothing of your own');
   assert.deepEqual(normalizeSettings({ sites: ['twitter.com'] }).sites, ['x.com'], 'twitter.com alone is x.com');
+});
+
+test('afterwards: one per practice, with defaults; v1.2\'s walkTab closed becomes walk → close', () => {
+  assert.deepEqual(normalizeSettings({}).afterwards, { breath: 'choose', posture: 'back', walk: 'veiled', journal: 'back' });
+  assert.deepEqual(normalizeSettings({ afterwards: { journal: 'close', posture: 'nonsense' } }).afterwards, { breath: 'choose', posture: 'back', walk: 'veiled', journal: 'close' });
+  assert.equal(normalizeSettings({ walkTab: 'closed' }).afterwards.walk, 'close');
+  assert.equal(normalizeSettings({ walkTab: 'veiled' }).afterwards.walk, 'veiled');
+  assert.equal(normalizeSettings({ walkTab: 'closed', afterwards: { walk: 'back' } }).afterwards.walk, 'back', 'a walk afterwards set since wins');
+  assert.equal('walkTab' in normalizeSettings({ walkTab: 'closed' }), false, 'the old key goes with the next save');
 });

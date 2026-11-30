@@ -55,14 +55,45 @@
         <label class="choice"><input type="radio" name="topRung" value="invite"> Invitation only
           <small>the choice is offered beside the ring</small></label>
       </fieldset>
-      <fieldset>
-        <legend>Walk</legend>
-        <label class="choice"><input type="radio" name="walkTab" value="veiled"> Leave the tab veiled
-          <small>it waits for you, under the veil</small></label>
-        <label class="choice"><input type="radio" name="walkTab" value="closed"> Close the tab
-          <small>also when you step away after a pause</small></label>
-      </fieldset>
     </div>
+    <fieldset>
+      <legend>Afterwards</legend>
+      <p class="hint">What the page does once each practice is done. Every practice starts the signals over, whatever comes after. Step away, after a pause, follows Walk when Walk closes the tab, and otherwise waits veiled.</p>
+      <div class="grid2">
+        <label class="tune after">Breath hold
+          <select name="afterwards.breath">
+            <option value="back">back to the page</option>
+            <option value="choose">choose: step away, or back on purpose</option>
+            <option value="veiled">the page waits, veiled</option>
+            <option value="close">close the tab</option>
+          </select>
+        </label>
+        <label class="tune after">Posture
+          <select name="afterwards.posture">
+            <option value="back">back to the page</option>
+            <option value="choose">choose: step away, or back on purpose</option>
+            <option value="veiled">the page waits, veiled</option>
+            <option value="close">close the tab</option>
+          </select>
+        </label>
+        <label class="tune after">Walk
+          <select name="afterwards.walk">
+            <option value="back">back to the page</option>
+            <option value="choose">choose: step away, or back on purpose</option>
+            <option value="veiled">the page waits, veiled</option>
+            <option value="close">close the tab</option>
+          </select>
+        </label>
+        <label class="tune after">Journal
+          <select name="afterwards.journal">
+            <option value="back">back to the page</option>
+            <option value="choose">choose: step away, or back on purpose</option>
+            <option value="veiled">the page waits, veiled</option>
+            <option value="close">close the tab</option>
+          </select>
+        </label>
+      </div>
+    </fieldset>
   </section>
 
   <section class="box" aria-labelledby="h-sites">
@@ -97,8 +128,8 @@
   <section class="box" aria-labelledby="h-kept">
     <h2 id="h-kept">What is kept</h2>
     <ul class="plain">
-      <li>Per watched site: three counts, the times you arrived in the last hour, when you were last there, and when this run began.</li>
-      <li>Per watched site per day, for 30 days: minutes on the site, each signal's peak, how many of each rung and practice, and how many chosen windows; and per day, the chosen windows started from the toolbar. Only counts.</li>
+      <li>Per watched site: three counts, the times you arrived in the last hour, when you were last there, when this run began, and how many times you kept watching in it.</li>
+      <li>Per watched site per day, for 30 days: minutes on the site, each signal's peak, how many of each rung and practice, how many times you kept watching, and how many chosen windows; and per day, the chosen windows started from the toolbar. Only counts.</li>
       <li>Your settings, your words, and the journal lines you choose to write.</li>
       <li>Never page titles, page text, addresses or anything you type on a page. Nothing leaves this browser.</li>
     </ul>

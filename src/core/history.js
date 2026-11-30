@@ -26,6 +26,7 @@ import { ALIASES } from './sighting.js';
  *   peaks: Record<Signal, number>,
  *   rungs: Record<Rung, number>,
  *   practices: Record<Practice, number>,
+ *   keptWatching: number,
  *   chosenWindows: number,
  * }} Tally
  */
@@ -57,7 +58,7 @@ export function lastDays(now, count) {
 /** @returns {Tally} */
 export function emptyTally() {
   const zero = (names) => Object.fromEntries(names.map((n) => [n, 0]));
-  return { ms: 0, peaks: zero(SIGNALS), rungs: zero(RUNGS), practices: zero(PRACTICES), chosenWindows: 0 };
+  return { ms: 0, peaks: zero(SIGNALS), rungs: zero(RUNGS), practices: zero(PRACTICES), keptWatching: 0, chosenWindows: 0 };
 }
 
 /**
@@ -82,6 +83,7 @@ export function readHistory(raw) {
         peaks: counts(obj(t).peaks, SIGNALS),
         rungs: counts(obj(t).rungs, RUNGS),
         practices: counts(obj(t).practices, PRACTICES),
+        keptWatching: num(obj(t).keptWatching),
         chosenWindows: num(obj(t).chosenWindows),
       };
     }
@@ -138,6 +140,19 @@ export function tallyUpdate(history, { before, after, shown, now }) {
 export function tallyPractice(history, site, practice, now) {
   return onDay(history, now, (day) => {
     change(day, site, (t) => ({ ...t, practices: { ...t.practices, [practice]: t.practices[practice] + 1 } }));
+  });
+}
+
+/**
+ * Keep watching chosen on a site's veil: the mirror of a practice taken.
+ * @param {History} history
+ * @param {string} site
+ * @param {number} now
+ * @returns {History}
+ */
+export function tallyKeepWatching(history, site, now) {
+  return onDay(history, now, (day) => {
+    change(day, site, (t) => ({ ...t, keptWatching: t.keptWatching + 1 }));
   });
 }
 

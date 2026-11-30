@@ -5,10 +5,13 @@
 //   offer     == practice + its label and hint + its words: one practice
 //                as the veil offers it. A cue carries them in order (offers).
 //   choice    == what the person chose that changes state: a practice taken,
-//                or a chosen window. Page → background, sent as it is.
+//                a chosen window, or Keep watching (one more in the run).
+//                Page → background, sent as it is.
 //   dismissal == the person goes back to the page now: keep watching, or
 //                back on purpose. It stays in the page, which resumes what
 //                it paused. (A practice ends without one; the page stays paused.)
+//   featured  == the practice the veil offers first, with its words; it
+//                rotates by the words' rule, never the same twice running
 //   attention == whether this tab is visible and focused. Page → background.
 //   clear-history: options page → background, so the clear joins the
 //                worker's queue of writes instead of racing it.
@@ -21,12 +24,14 @@
 
 import { pickLine } from './words.js';
 import { signalLine } from './drift.js';
+import { keepWaitSeconds } from './signals.js';
 import { PRACTICES, MOMENTS } from './vocabulary.js';
 
 /** @typedef {import('./vocabulary.js').Rung} Rung */
 /** @typedef {import('./vocabulary.js').Signal} Signal */
 /** @typedef {import('./vocabulary.js').Practice} Practice */
 /** @typedef {import('./vocabulary.js').Moment} Moment */
+/** @typedef {import('./vocabulary.js').Afterwards} Afterwards */
 /** @typedef {import('./settings.js').Settings} Settings */
 /** @typedef {import('./words.js').Words} Words */
 
@@ -36,19 +41,29 @@ export const MESSAGE = Object.freeze({
   attention: 'attention',
   practice: 'practice',
   chosenWindow: 'chosen-window',
+  keepWatching: 'keep-watching',
   clearHistory: 'clear-history',
 });
 
 /**
  * How the veil names each practice. Fixed text: the words a practice speaks
- * are yours; its label and hint are not.
+ * are yours; its label and hint are not. The hint is the one-line action
+ * under the featured practice; walk's says what the tab does meanwhile.
  * @type {Readonly<Record<Practice, { label: string, hint: string }>>}
  */
 export const PRACTICE_LABELS = Object.freeze({
-  breath: { label: 'Breath hold', hint: 'one long hold' },
-  posture: { label: 'Posture', hint: 'reset the body' },
-  walk: { label: 'Walk', hint: 'leave the screen' },
-  journal: { label: 'Journal', hint: 'one line' },
+  breath: { label: 'Breath hold', hint: 'hold any key to begin' },
+  posture: { label: 'Posture', hint: 'do it here, then Done' },
+  walk: { label: 'Walk', hint: 'go; the tab will wait' },
+  journal: { label: 'Journal', hint: 'write one line' },
+});
+
+/** Walk's hint, by what the tab does once you go. @type {Readonly<Record<Afterwards, string>>} */
+const WALK_HINT = Object.freeze({
+  back: 'go, then come back to the page',
+  choose: 'go, then choose',
+  veiled: 'go; the tab will wait',
+  close: 'go; the tab will close',
 });
 
 /**
@@ -66,13 +81,20 @@ export const PRACTICE_LABELS = Object.freeze({
  *   holdSeconds: number,
  *   windowMinutes: number,
  *   topRung: Settings['topRung'],
- *   walkTab: Settings['walkTab'],
+ *   afterwards: Settings['afterwards'],
+ *   featured: Practice,
+ *   kept: number,
+ *   keepWaitSeconds: number,
  * }} Cue
+ *
+ * featured: the veil's first practice. kept: Keep watchings in this run;
+ * keepWaitSeconds: how long Keep watching waits on this veil.
  */
 
 /**
  * @typedef {{ type: 'practice', practice: Practice, line?: string }
- *   | { type: 'chosen-window', minutes?: number }} Choice
+ *   | { type: 'chosen-window', minutes?: number }
+ *   | { type: 'keep-watching' }} Choice
  */
 
 /** @typedef {'keep-watching' | 'on-purpose'} Dismissal */
@@ -83,15 +105,18 @@ export const PRACTICE_LABELS = Object.freeze({
  *   | Choice} Message
  */
 
+/** The rotation's key for the featured practice, beside the words groups'. */
+const FEATURED = 'featured practice';
+
 /**
  * @param {{
- *   rung: Rung, signal: Signal, value: number,
+ *   rung: Rung, signal: Signal, value: number, kept?: number,
  *   words: Words, rotation: Record<string, number>, settings: Settings,
  *   random?: () => number,
- * }} input
+ * }} input  kept: the site's Keep watchings in this run
  * @returns {{ cue: Cue, rotation: Record<string, number> }}
  */
-export function cueFor({ rung, signal, value, words, rotation, settings, random }) {
+export function cueFor({ rung, signal, value, kept = 0, words, rotation, settings, random }) {
   const next = { ...rotation };
   const pick = (group) => {
     const p = pickLine(words[group], next[group], random);
@@ -104,8 +129,16 @@ export function cueFor({ rung, signal, value, words, rotation, settings, random 
   const offers = whisper ? [] : PRACTICES.map((practice) => ({
     practice,
     ...PRACTICE_LABELS[practice],
+    ...(practice === 'walk' ? { hint: WALK_HINT[settings.afterwards.walk] } : {}),
     lines: practice === 'posture' ? [...(words.posture ?? [])] : [pick(practice)],
   }));
+  // The featured practice rotates only when a veil offers it, by the words' rule.
+  let featured = /** @type {Practice} */ (PRACTICES[next[FEATURED] ?? 0] ?? PRACTICES[0]);
+  if (rung === 'veil') {
+    const f = pickLine(PRACTICES, next[FEATURED], random);
+    next[FEATURED] = f.index;
+    featured = /** @type {Practice} */ (f.line);
+  }
   const moments = /** @type {Record<Moment, string>} */ (
     Object.fromEntries(MOMENTS.map((m) => [m, whisper ? '' : pick(m)]))
   );
@@ -119,7 +152,10 @@ export function cueFor({ rung, signal, value, words, rotation, settings, random 
       holdSeconds: settings.holdSeconds,
       windowMinutes: settings.windowMinutes,
       topRung: settings.topRung,
-      walkTab: settings.walkTab,
+      afterwards: { ...settings.afterwards },
+      featured,
+      kept,
+      keepWaitSeconds: keepWaitSeconds(kept),
     },
     rotation: next,
   };

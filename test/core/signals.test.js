@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptySignals, readSignals, onPage, onArrive, onStay, afterRest, signalValues } from '../../src/core/signals.js';
+import { emptySignals, readSignals, onPage, onArrive, onStay, afterRest, afterPractice, onSeen, signalValues, onKeepWatching, keptOf, keepWaitSeconds } from '../../src/core/signals.js';
 import { REST_MINUTES, RETURN_GAP_MINUTES } from '../../src/core/vocabulary.js';
 
 const MIN = 60_000;
@@ -61,4 +61,20 @@ test('a rest away starts chain, dwell and hops over, but not returns', () => {
 test('readSignals repairs partial or corrupt records', () => {
   assert.deepEqual(readSignals(undefined), emptySignals());
   assert.deepEqual(readSignals({ chain: 3, dwellMs: -5, returns: 'x', hops: NaN }), { ...emptySignals(), chain: 3 });
+});
+
+test('Keep watching counts in the run, never resets a signal; a rest or a practice resets it', () => {
+  let s = onArrive(emptySignals(), T0);
+  s = onPage(s, 'item', T0);
+  s = onKeepWatching(s, T0 + MIN);
+  s = onKeepWatching(s, T0 + 2 * MIN);
+  assert.equal(keptOf(s, T0 + 2 * MIN), 2);
+  assert.equal(s.chain, 1, 'the chain goes on climbing');
+  assert.equal(keepWaitSeconds(keptOf(s, T0 + 2 * MIN)), 12);
+  assert.equal(keptOf(afterPractice(s), T0 + 2 * MIN), 0, 'a practice resets it');
+  s = onStay(s, 0, 'item', T0 + 2 * MIN);
+  assert.equal(keptOf(s, T0 + 2 * MIN + REST_MINUTES * MIN), 0, 'a rest resets it');
+  assert.equal(onSeen(s, T0 + 2 * MIN + REST_MINUTES * MIN).kept, 0, 'so does a rest seen inside a chosen window');
+  assert.equal(readSignals({ kept: 3 }).kept, 3);
+  assert.equal(readSignals({}).kept, 0);
 });

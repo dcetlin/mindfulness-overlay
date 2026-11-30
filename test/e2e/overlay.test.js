@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startFixtureServer, launch, waitForRung, rungOf, spaGo, hasDialog, overlayInside, OVERLAY, EXTENSION_DIR } from './harness.js';
+import { startFixtureServer, launch, waitForRung, rungOf, spaGo, takeFromVeil, hasDialog, overlayInside, OVERLAY, EXTENSION_DIR } from './harness.js';
 
 const LIMITS = { chain: 2, dwell: 20, returns: 20, hops: 2 };
 /** The same limits of your own on both watched sites. */
@@ -54,7 +54,8 @@ test('the chain climbs whisper, veil and pause; the held breath passes; back on 
     assert.equal(await hasDialog(page), true, 'the open veil is a dialog to assistive tech');
 
     // "Keep watching" is disabled, and out of the focus loop, for four
-    // seconds; then it is the fifth stop after the four practices.
+    // seconds; then it is the fifth stop: the featured practice, the three
+    // beside it, then Keep watching.
     await sleep(4300);
     for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
@@ -105,6 +106,91 @@ test('the chain climbs whisper, veil and pause; the held breath passes; back on 
   }
 });
 
+test('Keep watching gets dearer in the same run; it never resets the signals; History mirrors it', async () => {
+  const { browser, page } = await open('https://www.youtube.com/');
+  const keepWatching = async () => {
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+  };
+  try {
+    for (let v = 1; v <= 3; v++) await spaGo(page, `/watch?v=${v}`);
+    await waitForRung(page, 'veil', 'practices');
+    assert.ok(['breath', 'posture', 'walk', 'journal'].includes(await page.evaluate((sel) => document.querySelector(sel).dataset.featured, OVERLAY)));
+    assert.match((await overlayInside(page)).text, / 4s$/, 'the first wait is four seconds');
+    await sleep(4300);
+    await keepWatching();
+    await page.waitForSelector(`${OVERLAY}[data-rung=""]`, { state: 'attached' });
+    for (let i = 0; i < 20 && !(await browser.storage(['signals'])).signals['youtube.com'].kept; i++) await sleep(100);
+    const after = (await browser.storage(['signals'])).signals['youtube.com'];
+    assert.equal(after.kept, 1);
+    assert.equal(after.chain, 3, 'the signals are not reset');
+
+    // Another veil in the same run: raise the limit and forget the rung, so two more videos bring one.
+    await browser.options.evaluate(async () => {
+      const { settings } = await chrome.storage.local.get('settings');
+      await chrome.storage.local.set({ settings: { ...settings, siteLimits: { ...settings.siteLimits, 'youtube.com': { ...settings.siteLimits['youtube.com'], chain: 3 } } }, rungs: {} });
+    });
+    await spaGo(page, '/watch?v=4');
+    await spaGo(page, '/watch?v=5');
+    await waitForRung(page, 'veil', 'practices');
+    assert.match((await overlayInside(page)).text, / 8s$/, 'the second wait is eight');
+    await sleep(4800);
+    assert.match((await overlayInside(page)).text, / [1-4]s$/, 'past four seconds, still waiting');
+    await sleep(4000);
+    assert.match((await overlayInside(page)).text, /kept watching 1× this run$/);
+    await keepWatching();
+    await page.waitForSelector(`${OVERLAY}[data-rung=""]`, { state: 'attached' });
+    for (let i = 0; i < 20 && (await browser.storage(['signals'])).signals['youtube.com'].kept < 2; i++) await sleep(100);
+    const { signals, history } = await browser.storage(['signals', 'history']);
+    assert.equal(signals['youtube.com'].kept, 2);
+    assert.equal(Object.values(history)[0].sites['youtube.com'].keptWatching, 2, 'today\'s tally mirrors it');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('afterwards, per practice: posture set to choose brings the choice, and the signals start over', async () => {
+  const { browser, page } = await open('https://www.youtube.com/', { afterwards: { posture: 'choose' } });
+  try {
+    for (let v = 1; v <= 3; v++) await spaGo(page, `/watch?v=${v}`);
+    await waitForRung(page, 'veil', 'practices');
+    await sleep(400);
+    await takeFromVeil(page, 'posture');
+    await waitForRung(page, 'veil', 'posture');
+    await sleep(400);
+    await page.keyboard.press('Enter'); // Done
+    await waitForRung(page, 'veil', 'choice');
+    assert.match((await overlayInside(page)).text, /Step away Back, on purpose · 15 min$/);
+    const { signals } = await browser.storage(['signals']);
+    assert.equal(signals['youtube.com'].chain, 0, 'every practice starts the signals over');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a passed pause follows breath\'s afterwards: back thanks you and returns the page; the site hears nothing of the key held through', async () => {
+  const { browser, page } = await open('https://www.youtube.com/', { afterwards: { breath: 'back' }, siteLimits: { 'youtube.com': { chain: 1 } } });
+  try {
+    await page.evaluate(() => {
+      window.siteHeard = [];
+      document.addEventListener('keydown', (e) => window.siteHeard.push(e.key));
+    });
+    await spaGo(page, '/watch?v=1');
+    await spaGo(page, '/watch?v=2');
+    await waitForRung(page, 'pause', 'hold');
+    await page.keyboard.down('KeyB');
+    await waitForRung(page, 'pause', 'end');
+    for (let i = 0; i < 5; i++) await page.keyboard.down('KeyB'); // repeats after the pass
+    await page.keyboard.up('KeyB');
+    assert.equal((await overlayInside(page)).text, 'Thank you so much. I love you so much');
+    assert.deepEqual(await page.evaluate(() => window.siteHeard), [], 'the site heard none of the hold, nor its repeats after');
+    await page.waitForSelector(`${OVERLAY}[data-rung=""]`, { state: 'attached', timeout: 5000 });
+    assert.equal(await page.evaluate(() => document.body.inert), false, 'the page is back');
+  } finally {
+    await browser.close();
+  }
+});
+
 test('searches without settling veil on X, and a journal line is kept', async () => {
   const { browser, page } = await open('https://x.com/home');
   try {
@@ -117,9 +203,16 @@ test('searches without settling veil on X, and a journal line is kept', async ()
     await spaGo(page, '/search?q=c');
     await waitForRung(page, 'veil', 'practices');
 
-    await sleep(400); // focus lands on the first practice
-    for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
-    await page.keyboard.press('Enter'); // Journal
+    // While the cover is up the site hears no key but Tab (#9); typing still types.
+    await page.evaluate(() => {
+      window.siteHeard = [];
+      for (const type of ['keydown', 'keypress', 'keyup']) document.addEventListener(type, (e) => window.siteHeard.push(e.key));
+    });
+    await sleep(400); // focus lands on the featured practice
+    await page.keyboard.press('k');
+    await page.keyboard.press('j');
+    assert.equal((await rungOf(page)).card, 'practices', 'a letter takes nothing on the veil');
+    await takeFromVeil(page, 'journal');
     await waitForRung(page, 'veil', 'journal');
     await sleep(400);
     await page.keyboard.type('Looking for rest, finding noise.');
@@ -127,6 +220,7 @@ test('searches without settling veil on X, and a journal line is kept', async ()
     await page.keyboard.press('Enter'); // Done
     await waitForRung(page, 'veil', 'end');
     assert.equal((await overlayInside(page)).text, 'Thank you so much. I love you so much', 'the thanks line, from the default words');
+    assert.deepEqual((await page.evaluate(() => window.siteHeard)).filter((k) => k !== 'Tab'), [], 'the site heard no letter or Enter while the cover was up');
 
     for (let i = 0; i < 20; i++) {
       const { journal } = await browser.storage(['journal']);
@@ -235,7 +329,7 @@ test('any held key passes the breath, without the ring focused; only its own rel
 });
 
 test('invitation only offers the choice beside the ring; stepping away can close the tab', async () => {
-  const { browser, page } = await open('https://www.youtube.com/', { topRung: 'invite', walkTab: 'closed', siteLimits: both({ ...LIMITS, chain: 1 }) });
+  const { browser, page } = await open('https://www.youtube.com/', { topRung: 'invite', afterwards: { walk: 'close' }, siteLimits: both({ ...LIMITS, chain: 1 }) });
   try {
     await spaGo(page, '/watch?v=1');
     await waitForRung(page, 'whisper');
@@ -331,6 +425,27 @@ test('a twitter.com page counts toward x.com', async () => {
   }
 });
 
+test('after Step away on an invitation-only pause, a held key passes no breath under the leave card', async () => {
+  const { browser, page } = await open('https://www.youtube.com/', { topRung: 'invite', siteLimits: { 'youtube.com': { chain: 1 } } });
+  try {
+    await spaGo(page, '/watch?v=1');
+    await spaGo(page, '/watch?v=2');
+    await waitForRung(page, 'pause', 'hold');
+    await sleep(4400); // the choices beside the ring are ready
+    await page.keyboard.press('Tab'); // from the ring to Step away
+    await page.keyboard.press('Enter');
+    await waitForRung(page, 'pause', 'end');
+    await page.keyboard.down('KeyH');
+    await sleep(4000); // longer than the three-second breath
+    await page.keyboard.up('KeyH');
+    assert.deepEqual(await rungOf(page), { rung: 'pause', card: 'end' }, 'still leaving; no breath passed');
+    const { history } = await browser.storage(['history']);
+    assert.deepEqual(Object.values(history)[0].sites['youtube.com'].practices, { breath: 0, posture: 0, walk: 1, journal: 0 });
+  } finally {
+    await browser.close();
+  }
+});
+
 test('nothing runs on a site that is not watched', async () => {
   const { browser, page } = await open('https://example.org/', { siteLimits: both({ ...LIMITS, chain: 1 }) });
   try {
@@ -373,16 +488,15 @@ test('the options page shows the signals live, and today\'s tally; history clear
 
     await spaGo(page, '/watch?v=3');
     await waitForRung(page, 'veil', 'practices');
-    await sleep(400); // focus lands on the first practice
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Enter'); // Posture
+    await sleep(400); // focus lands on the featured practice
+    await takeFromVeil(page, 'posture');
     await waitForRung(page, 'veil', 'posture');
     await sleep(400);
     await page.keyboard.press('Enter'); // Done
     await waitForRung(page, 'veil', 'end');
 
     await until(today, /posture 1/);
-    assert.match(await today(), /^Today: \d+ min · whisper 1, veil 1 · posture 1 · 0 chosen windows · peaks: chain 3, dwell 0, returns 1, hops 0$/);
+    assert.match(await today(), /^Today: \d+ min · whisper 1, veil 1 · posture 1 · kept watching 0 · 0 chosen windows · peaks: chain 3, dwell 0, returns 1, hops 0$/);
     await until(() => meter('chain'), /^0 \/ 2$/);
     assert.equal(await options.textContent('#now [data-site="youtube.com"] .rungs [aria-current]'), 'calm');
     assert.equal(await options.locator('#history [data-site="youtube.com"] .day').count(), 14);
