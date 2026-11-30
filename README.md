@@ -58,7 +58,7 @@ The overlay speaks from ten groups:
 
 The format is plain text, one phrase per line under `# group` headings. Lines before the first heading are ignored. No line repeats twice running.
 
-The practices' labels, icons and one-line actions on the veil ("Breath hold · hold any key to begin") are fixed text, not words. So is the note under `leave` when the tab stays veiled.
+The practices' labels, icons and one-line actions on the veil ("Breath hold · press, then hold any key") are fixed text, not words. So is the note under `leave` when the tab stays veiled.
 
 ```text
 # whisper
@@ -72,7 +72,7 @@ Crown up, chin back.
 
 Words come from three places. Each group is taken from the first that has lines for it:
 
-1. **The options page.** Edit and press *Save words*. Saving keeps every group as shown, so later changes to the files are hidden until you press *Forget my edits*.
+1. **The settings page.** Open *Edit your words*; they save when you leave the box. Saving keeps every group as shown, so later changes to the files are hidden until you press *Forget my edits*.
 2. **`words.local.txt`**, next to `manifest.json`. Copy `words.default.txt` to start. It is gitignored, so your words never get committed. Reload the extension after you change it.
 3. **`words.default.txt`**, the default words that ship with the repo. They are written in one voice, with `{YOUR NAME}` where a name goes.
 
@@ -80,30 +80,23 @@ A local file can hold only the groups you have written so far; the rest fall thr
 
 ## Settings
 
-Open them from the toolbar popup, or from the extension's card (**Details → Extension options**).
+Open them from the toolbar popup, or from the extension's card (**Details → Extension options**). The page is one column, ordered by the questions you bring to it. Every change saves as you make it, with a quiet "saved" at the corner; your words save when you leave their box.
 
-The page opens on two views of the data behind the signals:
+1. **How am I doing?** Each watched site as the extension sees it now. Each signal is a meter, and the marker on it is that signal's limit: drag it, or focus it and use the arrow keys. Ticks past the marker show where the veil (half again past it) and the pause (double) would come. Each limit says whether it is the site's *default* or its *own*, and *Use defaults* gives the site its defaults back. Beside the site's name, the rung its drift would bring; under the meters, the drift and when the current run began (a run is your time on a site since you were last away 10 minutes or more). It redraws whenever the numbers are saved, and at the moment a window ends, a rest arrives or a return rolls off the hour; it never polls. Then **the last 14 days**: one quiet bar per day per site for minutes spent there, with a dot for the highest rung shown (larger for a higher rung). Hover a day, or focus a strip and use the arrow keys, for that day's whole tally.
 
-- **Now**: each watched site as the extension sees it at this moment. Each signal is a meter against its limit, filling at the pause (twice the limit). Under it: the drift, the rung that drift would bring, any chosen window, and when the current run began (a run is your time on a site since you were last away 10 minutes or more). It redraws whenever the numbers are saved, and at the moment a window ends, a rest arrives or a return rolls off the hour; it never polls.
-- **The last 14 days**: one quiet bar per day per site for minutes spent there, with a dot for the highest rung shown (larger for a higher rung). Hover a day, or focus a strip and use the arrow keys, for that day's whole tally. *Clear history* deletes the tallies.
+   A site's defaults are what ships: 4, 20, 5 and 4 for any site, with x.com's own chain, dwell and returns over them. *Use defaults* always restores what ships. Limits saved before sites had their own become youtube.com's own (and any other watched site's), where they differ from what ships; x.com keeps what ships for it. A site taken off the watched list keeps its own limits, for if it comes back.
+2. **What does it say?** Your words, each group with a preview of its lines and where it comes from: saved here, `words.local.txt`, or the default words. *Edit your words* opens the whole text; *Forget my edits* follows the files again.
+3. **What happens when?** The rungs in the order you meet them. The whisper. The veil, with each practice's **afterwards** (*back*, *choose*, *veiled* or *close*, as above; a *close the tab* saved for Walk before this setting existed carries over). The pause, with the **breath hold** in seconds (default 15) and the **top rung**: *held breath* (default) or *invitation only* (the choice is offered beside the ring after a moment). Then Back, on purpose, with the **chosen window** in minutes (default 15).
+4. **Where does it watch?** The watched sites, youtube.com and x.com by default. Watching x.com watches twitter.com too, under the same limits and counts. *Watch* a new site by name, which asks for permission to run there; *Stop watching* gives it back.
+5. **What does it keep?** The journal (lines you write from the veil: *Export* saves them as a text file, *Clear* deletes them), the history (*Clear*), and what is and isn't recorded.
 
-| Now | The last 14 days |
+| How am I doing | The last 14 days |
 |---|---|
-| ![The Now panel: per site, four meters against their limits, the rung drift would bring, and when the run began](docs/now.png) | ![The history strip: per site, one bar per day for minutes on the site, a dot for the highest rung](docs/history.png) |
+| ![Per site, four meters with the limit as a marker on each, default or own, and Use defaults](docs/now.png) | ![The history strip: per site, one bar per day for minutes on the site, a dot for the highest rung](docs/history.png) |
+
+The whole page, [light](docs/settings/820-light.png) and [dark](docs/settings/820-dark.png), and at phone width, [light](docs/settings/375-light.png) and [dark](docs/settings/375-dark.png).
 
 <sub>Sample data in a throwaway browser profile.</sub>
-
-Below them, the settings:
-
-- **Limits**: each watched site has its own four sliders for chain, dwell, returns and hops. Each slider says whether its value is the site's *default* or the site's *own*: move it and it is the site's own. *Use defaults* gives the site its defaults back.
-
-  A site's defaults are what ships: 4, 20, 5 and 4 for any site, with x.com's own chain, dwell and returns over them. *Use defaults* always restores what ships. Limits saved before sites had their own become youtube.com's own (and any other watched site's), where they differ from what ships; x.com keeps what ships for it. A site taken off the watched list keeps its own limits, for if it comes back.
-- **Breath hold**: seconds to press and hold at the pause (default 15).
-- **Chosen window**: quiet minutes after "Back, on purpose" (default 15).
-- **Top rung**: *held breath* (default; the choice comes after the hold) or *invitation only* (the choice is offered beside the ring after a moment).
-- **Afterwards**, per practice: *back*, *choose*, *veiled* or *close*, as above. A *close the tab* saved for Walk before this setting existed carries over.
-- **Watched sites**: one per line, youtube.com and x.com by default. Watching x.com watches twitter.com too, under the same limits and counts. A new site asks for permission to run there; removing one gives the permission back.
-- **Journal**: lines you write from the veil. *Export* saves them as a text file; *Clear* deletes them.
 
 ## What is and isn't recorded
 
@@ -204,7 +197,7 @@ flowchart LR
 | `src/shell/page.js` | Content script: reports attention, shows cues, returns choices |
 | `src/shell/store.js` | Storage, under the vocabulary's names; the only module that touches it |
 | `src/shell/sites.js`, `words.js` | Site registration and permissions; reading the words files |
-| `src/shell/options/`, `src/shell/popup/` | Settings page (with the Now panel, the history strip and the per-site Limits) and toolbar popup |
+| `src/shell/options/`, `src/shell/popup/` | Settings page (Now with each site's limits on its meters, the history strip, words, the rungs, sites, what it keeps) and toolbar popup |
 
 ## Tests
 
@@ -215,7 +208,7 @@ npx playwright install chromium
 npm run test:e2e      # the unpacked extension in headless Chromium
 ```
 
-The end-to-end tests run in a throwaway profile. Stand-in pages are served over local HTTPS on the watched sites' own hostnames, and every other hostname resolves to nowhere, so nothing reaches the network. They navigate the way YouTube and X do (`history.pushState`), and check that each rung appears, that the veil features one practice and Keep watching waits 4 then 8 seconds in a run without resetting the signals (and History counts it), that a practice's afterwards is followed, that the page hears no letter while the cover is up, that a let-go breath drains and a full one passes, that any held key passes it without the ring focused (and the page's own listeners never hear it), that a chosen window goes quiet, that a journal line is kept, that "close the tab" closes it, that an unwatched site gets nothing, that words precedence holds with a real `words.local.txt`, that the options page follows the signals live and keeps today's tally, that YouTube and X each climb at their own limits (and the Limits panel marks default and own, and resets), and that a twitter.com page counts toward x.com.
+The end-to-end tests run in a throwaway profile. Stand-in pages are served over local HTTPS on the watched sites' own hostnames, and every other hostname resolves to nowhere, so nothing reaches the network. They navigate the way YouTube and X do (`history.pushState`), and check that each rung appears, that the veil features one practice and Keep watching waits 4 then 8 seconds in a run without resetting the signals (and History counts it), that a practice's afterwards is followed, that the page hears no letter while the cover is up, that a let-go breath drains and a full one passes, that any held key passes it without the ring focused (and the page's own listeners never hear it), that a chosen window goes quiet, that a journal line is kept, that "close the tab" closes it, that an unwatched site gets nothing, that words precedence holds with a real `words.local.txt`, that the settings page follows the signals live and keeps today's tally, that YouTube and X each climb at their own limits (and the markers on the meters say default or own, and reset), that the page saves as you go (words on leaving their box, afterwards, sites by name), and that a twitter.com page counts toward x.com.
 
 `tools/icons.mjs` redraws the icons.
 

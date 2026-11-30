@@ -1,77 +1,94 @@
-/* Shared by the options page and the toolbar popup: the overlay's palette and voice. */
+/* Shared by the options page and the toolbar popup: the overlay's palette and
+   voice. The page is one quiet column; spacing carries the structure, and the
+   voice (a serif) names each question. */
 :root{
-  --bg:#eef0f2; --surface:#ffffff; --ink:#1d2430; --muted:#5d6878; --line:#d5dae1;
-  --breath:#3d6f86; --breath-soft:#d6e6ec; --warn:#a0682a;
+  --bg:#f6f7f8; --surface:#ffffff; --ink:#1d2430; --muted:#5d6878; --line:#d9dde3; --rail:#e4e8ec;
+  --breath:#3d6f86; --breath-soft:#dce9ee; --warn:#a0682a;
   --f-voice:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
   --f-body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --f-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){:root{
-  --bg:#12161d; --surface:#1a2029; --ink:#e3e7ec; --muted:#97a2b1; --line:#2c3441;
+  --bg:#12161d; --surface:#1a2029; --ink:#e3e7ec; --muted:#97a2b1; --line:#2c3441; --rail:#262e3a;
   --breath:#8cc0d4; --breath-soft:#21343d; --warn:#d9a464; color-scheme:dark;
 }}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--f-body)}
-h1{font:400 clamp(28px,4vw,38px)/1.15 var(--f-voice);margin:0}
-h2{font:600 12.5px/1.4 var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0}
 p{margin:0}
-.truth{font:italic 19px/1.45 var(--f-voice);max-width:46ch;border-left:2px solid var(--breath);padding-left:14px;margin-top:14px}
-.hint{font-size:13px;color:var(--muted)}
-.wrap{max-width:760px;margin:0 auto;padding:40px 16px 64px;display:grid;gap:28px}
-.box{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;gap:14px}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 22px}
-label.tune{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;font-size:14px}
-label.tune small{grid-column:1/-1;color:var(--muted);font-size:12.5px}
-label.tune output{font:12.5px var(--f-mono);color:var(--muted);font-variant-numeric:tabular-nums}
-label.tune .from{font:11.5px var(--f-mono);color:var(--muted);margin-left:8px;padding:0 6px;border-radius:4px;border:1px solid var(--line)}
-label.tune .from.own{color:var(--breath);border-color:var(--breath);background:var(--breath-soft)}
-.limits{display:grid;gap:16px}
-label.tune input{grid-column:1/-1;accent-color:var(--breath);width:100%;margin:4px 0 0}
-label.tune select{grid-column:1/-1;font:14px var(--f-body);padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px}
-fieldset{border:none;padding:0;margin:0;display:grid;gap:8px}
-legend{font-size:14px;font-weight:500;margin-bottom:6px;padding:0}
-.choice{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:baseline;font-size:14px}
-.choice input{accent-color:var(--breath);margin:0}
-.choice small{grid-column:2;color:var(--muted);font-size:12.5px}
-textarea{width:100%;font:13px/1.6 var(--f-mono);padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical}
-textarea.words{min-height:340px}
-textarea.sites{min-height:96px}
-textarea:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid var(--breath);outline-offset:2px}
+h1{font:400 clamp(30px,5vw,40px)/1.15 var(--f-voice);margin:0;text-wrap:balance}
+h2{font:400 26px/1.25 var(--f-voice);margin:0;text-wrap:balance}
+h3{font:400 19px/1.3 var(--f-voice);margin:0}
+.truth{font:italic 18px/1.45 var(--f-voice);max-width:46ch;border-left:2px solid var(--breath);padding-left:14px;margin-top:14px;color:var(--muted)}
+.hint{font-size:13.5px;color:var(--muted);max-width:62ch}
+code{font:12.5px var(--f-mono);background:var(--rail);padding:1px 5px;border-radius:4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+.wrap{max-width:720px;margin:0 auto;padding:44px 16px 72px;display:grid;gap:52px}
+.page section{display:grid;gap:16px;padding-top:28px;border-top:1px solid var(--line)}
+.page section > .sub{margin-top:18px}
+
+/* controls */
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .btn{font:500 14px var(--f-body);padding:8px 14px;border-radius:8px;border:1px solid var(--breath);background:var(--breath);color:var(--surface);cursor:pointer}
 .btn.ghost{background:transparent;color:var(--breath)}
 .btn.warn{background:transparent;border-color:var(--line);color:var(--muted)}
-.btn:disabled{opacity:.5;cursor:default}
+.btn.small{font-size:12.5px;padding:4px 10px}
+.btn:disabled{opacity:.45;cursor:default}
+textarea,select,input[type=text]{font:14px var(--f-body);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+textarea{width:100%;font:13px/1.6 var(--f-mono);padding:10px 12px;resize:vertical}
+textarea.words{min-height:320px}
+:is(textarea,select,input,button,summary):focus-visible{outline:2px solid var(--breath);outline-offset:2px}
+label.tune{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;font-size:14px;max-width:420px}
+label.tune output{font:12.5px var(--f-mono);color:var(--muted);font-variant-numeric:tabular-nums}
+label.tune input{grid-column:1/-1;accent-color:var(--breath);width:100%;margin:4px 0 0}
+fieldset{border:none;padding:0;margin:0;display:grid;gap:8px}
+.choice{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:baseline;font-size:14px}
+.choice input{accent-color:var(--breath);margin:0}
+.choice small{grid-column:2;color:var(--muted);font-size:12.5px}
 .status{font:12.5px var(--f-mono);color:var(--muted)}
-.status.bad{color:var(--warn)}
-.sources{display:flex;flex-wrap:wrap;gap:6px;font:12px var(--f-mono)}
-.sources span{padding:2px 7px;border-radius:5px;border:1px solid var(--line);color:var(--muted)}
-.sources span.edits,.sources span.local{border-color:var(--breath);color:var(--breath);background:var(--breath-soft)}
-ul.plain{margin:0;padding-left:18px}
-ul.plain li{margin:3px 0}
-code{font:12.5px var(--f-mono);background:var(--bg);padding:1px 5px;border-radius:4px}
-@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+ul.plain{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px}
+ul.plain li{margin:4px 0}
 
-/* ── Now ── the mock's meters: each fills to the pause, marked at the whisper and the veil */
-.now{display:grid;gap:16px}
-.now-window.quiet{color:var(--warn)}
-.site{display:grid;gap:10px;padding-top:12px;border-top:1px solid var(--line)}
-.site header{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;justify-content:space-between}
-h3{font:400 19px/1.3 var(--f-voice);margin:0}
+/* the quiet "saved" */
+.saved{position:fixed;right:16px;bottom:16px;margin:0;font:12.5px var(--f-mono);color:var(--muted);background:var(--surface);
+  border:1px solid var(--line);border-radius:8px;padding:6px 10px;opacity:0;transform:translateY(4px);transition:opacity .4s ease,transform .4s ease;pointer-events:none}
+.saved.on{opacity:1;transform:none}
+
+/* ── How am I doing: Now, the limits on its meters ── */
+.now{display:grid;gap:26px}
+.now-window{color:var(--warn)}
+.site{display:grid;gap:10px}
+.site header{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}
+.site header h3{margin-right:auto}
 .rungs{font:12px var(--f-mono);display:flex;gap:6px;flex-wrap:wrap}
-.rungs span{padding:2px 8px;border-radius:5px;border:1px solid var(--line);color:var(--muted)}
-.rungs span.on{border-color:var(--breath);color:var(--breath);background:var(--breath-soft);font-weight:600}
-.rungs span.on::before{content:"▸ " / ""}
-.rungs span.chosen{border-color:var(--warn);color:var(--warn)}
-.meters{display:grid;gap:7px}
-.meter{display:grid;grid-template-columns:62px minmax(0,1fr) minmax(54px,auto);gap:8px;align-items:center;font-size:12.5px}
-.meter .bar{height:6px;border-radius:3px;background:var(--bg);overflow:hidden;position:relative}
-.meter .bar i{position:absolute;inset:0 auto 0 0;background:var(--breath);border-radius:3px;transition:width .4s ease}
-.meter .bar::before,.meter .bar::after{content:"";position:absolute;top:0;bottom:0;width:2px;background:var(--muted);opacity:.55;z-index:1}
-.meter .bar::before{left:50%}
-.meter .bar::after{left:75%}
-.meter .num{font:11.5px var(--f-mono);color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.rungs span{padding:1px 7px;border-radius:5px;color:var(--muted)}
+.rungs span.on{color:var(--breath);background:var(--breath-soft);font-weight:600}
+.rungs span.chosen{color:var(--warn)}
+.meters{display:grid;gap:2px}
+.meter{display:grid;grid-template-columns:62px minmax(0,1fr) 62px 58px;gap:10px;align-items:center;font-size:13px}
+.meter .name{color:var(--muted)}
+.meter .num{font:12px var(--f-mono);text-align:right;font-variant-numeric:tabular-nums}
+.meter .from{font:11px var(--f-mono);color:var(--muted);text-align:center;border-radius:4px;padding:0 4px}
+.meter .from.own{color:var(--breath);background:var(--breath-soft)}
+.track{position:relative;height:30px;--thumb:16px;--scale:calc(100% - var(--thumb))}
+.track::before{content:"";position:absolute;left:calc(var(--thumb) / 2);right:calc(var(--thumb) / 2);top:50%;height:6px;transform:translateY(-50%);
+  background:var(--rail);border-radius:3px}
+.track .fill{position:absolute;left:calc(var(--thumb) / 2);top:50%;height:6px;transform:translateY(-50%);border-radius:3px;
+  width:calc(var(--fill, 0) * var(--scale));background:var(--breath);opacity:.75;transition:width .4s ease}
+.over .track .fill{background:var(--warn);opacity:.85}
+.track .tick{position:absolute;top:50%;width:2px;height:10px;transform:translate(-1px,-50%);background:var(--muted);border-radius:1px}
+.track .tick.veil{left:calc(var(--thumb) / 2 + var(--veil, 0) * var(--scale))}
+.track .tick.pause{left:calc(var(--thumb) / 2 + var(--pause, 0) * var(--scale));height:14px}
+.track .tick.past{display:none}
+/* Only the marker takes the pointer: a click elsewhere on the meter moves nothing. */
+input.limit{position:absolute;inset:0;width:100%;height:100%;margin:0;background:transparent;-webkit-appearance:none;appearance:none;pointer-events:none}
+input.limit::-webkit-slider-runnable-track{height:30px;background:transparent}
+input.limit::-webkit-slider-thumb{-webkit-appearance:none;width:var(--thumb);height:24px;margin-top:3px;border:none;border-radius:4px;
+  background:linear-gradient(var(--ink),var(--ink)) center / 3px 100% no-repeat;pointer-events:auto;cursor:ew-resize}
+input.limit:hover::-webkit-slider-thumb{background-color:var(--breath-soft)}
+input.limit:focus-visible{outline:none}
+input.limit:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px var(--breath);background-color:var(--breath-soft)}
 .run{font:12.5px var(--f-mono);color:var(--muted)}
 
 /* ── History ── small multiples: one bar per day, one scale for every site */
@@ -89,3 +106,49 @@ h3{font:400 19px/1.3 var(--f-voice);margin:0}
 .dot.pause{width:8px;height:8px}
 .axis{display:flex;justify-content:space-between;font:11.5px var(--f-mono);color:var(--muted)}
 .day-line{font-size:13px;color:var(--muted)}
+
+/* ── What does it say ── */
+.groups{list-style:none;margin:0;padding:0;display:grid}
+.group{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr);gap:4px 14px;padding:8px 0;border-bottom:1px solid var(--rail)}
+.group-head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.group-head b{font-weight:500}
+.group-head .from{font:11px var(--f-mono);color:var(--muted)}
+.group-head .from.edits,.group-head .from.local{color:var(--breath)}
+.group-head .from.missing{color:var(--warn)}
+.preview{font:15px/1.45 var(--f-voice);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.preview .more{font:11.5px var(--f-mono);color:var(--muted)}
+.edit-words{display:grid;gap:10px}
+.edit-words summary{cursor:pointer;color:var(--breath);font-size:14px;width:max-content}
+.edit-words[open]{gap:10px}
+.edit-words[open] > *:not(summary){margin-top:10px}
+
+/* ── What happens when ── the rungs in the order you meet them */
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:26px;counter-reset:step}
+.steps > li{display:grid;gap:10px;padding-left:22px;border-left:2px solid var(--rail)}
+.steps > li:nth-child(2){border-left-color:color-mix(in srgb,var(--breath) 40%,var(--rail))}
+.steps > li:nth-child(3){border-left-color:var(--breath)}
+.steps .at{font:12px var(--f-mono);color:var(--muted);margin-left:6px}
+.after{display:grid;gap:8px;max-width:460px}
+.after label{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+
+/* ── Where does it watch ── */
+.sites{list-style:none;margin:0;padding:0;display:grid}
+.site-line{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--rail)}
+.site-line .name{font:16px var(--f-voice)}
+.add-site input{flex:1;min-width:0}
+
+/* ── What does it keep ── */
+.keeps{display:grid;gap:6px}
+.keeps .row{padding:6px 0;border-bottom:1px solid var(--rail)}
+.keeps .what{font:16px var(--f-voice);min-width:90px}
+.keeps .status{margin-right:auto}
+
+@media (max-width:520px){
+  .meter{grid-template-columns:46px minmax(0,1fr) 58px 50px;gap:6px}
+  .meter .name{font-size:12px}
+  .meter .num{font-size:11px}
+  .meter .from{font-size:10.5px;padding:0}
+  .group{grid-template-columns:1fr}
+  .after label{grid-template-columns:1fr;gap:4px}
+}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}

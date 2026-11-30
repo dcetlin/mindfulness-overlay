@@ -352,7 +352,7 @@
     s.mark('pause', 'hold');
     const card = el('div', 'card');
     card.append(
-      el('span', 'signal', breath ? breath.hint : cue.signalLine),
+      el('span', 'signal', breath ? breath.cardHint : cue.signalLine),
       el('p', 'phrase', breath ? breath.lines[0] ?? '' : cue.phrase),
       holdRing(s, cue.holdSeconds, () => {
         s.onChoice({ type: 'practice', practice: 'breath' });

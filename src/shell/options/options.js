@@ -1,9 +1,13 @@
-// The options page: settings, watched sites, words and the journal. Every
-// setting saves as it changes; sites and words save on their buttons.
+// The options page, ordered by the questions a person brings to it: how am I
+// doing (Now, with the limits on its meters, and History), what does it say
+// (words), what happens when (the rungs in the order you meet them), where
+// does it watch (sites), and what does it keep. Every change saves as it is
+// made, with a quiet "saved"; the words save when you leave their box.
 
-import { DEFAULT_SETTINGS, BOUNDS } from '../../core/settings.js';
+import { BOUNDS } from '../../core/settings.js';
 import { normalizeSites } from '../../core/sighting.js';
 import { mergeWords, formatWords, GROUPS } from '../../core/words.js';
+import { AFTERWARDS } from '../../core/vocabulary.js';
 import { readWordsSources } from '../words.js';
 import { originsFor } from '../sites.js';
 import {
@@ -14,20 +18,47 @@ import { MESSAGE } from '../../core/cue.js';
 import { readoutChangesAt } from '../../core/readout.js';
 import { drawNow } from './now-panel.js';
 import { drawHistory } from './history-strip.js';
-import { drawLimits } from './limits-panel.js';
 
 /** @typedef {import('../../core/settings.js').Settings} Settings */
+/** @typedef {import('../../core/vocabulary.js').Signal} Signal */
 
 const $ = (sel) => /** @type {HTMLElement} */ (document.querySelector(sel));
 
-/** @param {string} id @param {string} text @param {boolean} [bad] */
-function status(id, text, bad = false) {
-  const el = $(id);
-  el.textContent = text;
-  el.classList.toggle('bad', bad);
+/** @param {string} tag @param {string} cls @param {string} [text] */
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
 }
 
-// ── settings ─────────────────────────────────────────────────────────────
+// ── saving ───────────────────────────────────────────────────────────────
+
+/** The one quiet confirmation, at the corner. @param {string} [text] */
+let savedTimer = 0;
+function saved(text = 'saved') {
+  const line = $('#saved');
+  line.textContent = text;
+  line.classList.add('on');
+  clearTimeout(savedTimer);
+  savedTimer = setTimeout(() => line.classList.remove('on'), 1800);
+}
+
+// One change at a time, so two quick changes can't each load the old
+// settings and overwrite the other. A failed write doesn't jam the queue.
+let saving = Promise.resolve();
+
+/** @param {(s: Settings) => Settings} fn */
+function changeSettings(fn) {
+  saving = saving
+    .catch(() => {})
+    .then(async () => {
+      await saveSettings(fn(await loadSettings()));
+      saved();
+    });
+  saving.catch(() => saved('not saved'));
+  return saving;
+}
 
 /** @param {Settings} s @param {string} path */
 const getPath = (s, path) => path.split('.').reduce((o, k) => o?.[k], /** @type {any} */ (s));
@@ -38,16 +69,25 @@ function setPath(s, path, value) {
   keys.reduce((o, k) => o[k], s)[lastKey] = value;
 }
 
+// ── what happens when ────────────────────────────────────────────────────
+
+/** @type {Record<import('../../core/vocabulary.js').Afterwards, string>} */
+const AFTERWARDS_TEXT = {
+  back: 'back to the page',
+  choose: 'choose: step away, or back on purpose',
+  veiled: 'the page waits, veiled',
+  close: 'close the tab',
+};
+
 function showOutput(name, value) {
   const out = document.querySelector(`output[data-for="${name}"]`);
   if (out) out.textContent = `${value}${out.getAttribute('data-unit') ? ' ' + out.getAttribute('data-unit') : ''}`;
 }
 
-// One change at a time, so two quick changes can't each load the old
-// settings and overwrite the other.
-let saving = Promise.resolve();
-
 async function initSettings() {
+  for (const select of document.querySelectorAll('select[name^="afterwards."]')) {
+    select.replaceChildren(...AFTERWARDS.map((a) => Object.assign(el('option', '', AFTERWARDS_TEXT[a]), { value: a })));
+  }
   const settings = await loadSettings();
   for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name], select[name]'))) {
     const value = getPath(settings, input.name);
@@ -67,25 +107,18 @@ async function initSettings() {
     });
     input.addEventListener('change', () => {
       const value = input.type === 'range' ? Number(input.value) : input.value;
-      saving = saving.then(async () => {
-        const current = await loadSettings();
+      changeSettings((current) => {
         setPath(current, input.name, value);
-        await saveSettings(current);
+        return current;
       });
     });
   }
-  /** @type {HTMLTextAreaElement} */ ($('#sites')).value = settings.sites.join('\n');
 }
 
-// ── limits, per site ─────────────────────────────────────────────────────
+// ── how am I doing: Now, with the limits on its meters ───────────────────
 
-/** Change the stored settings, one change at a time. @param {(s: Settings) => Settings} fn */
-function changeSettings(fn) {
-  saving = saving.then(async () => saveSettings(fn(await loadSettings())));
-}
-
-const limitsHooks = {
-  /** @param {string} site @param {import('../../core/vocabulary.js').Signal} signal @param {number} value */
+const limitHooks = {
+  /** @param {string} site @param {Signal} signal @param {number} value */
   set(site, signal, value) {
     changeSettings((s) => ({ ...s, siteLimits: { ...s.siteLimits, [site]: { ...s.siteLimits[site], [signal]: value } } }));
   },
@@ -98,80 +131,133 @@ const limitsHooks = {
   },
 };
 
+/** One timer, to the next moment the readout changes on its own; not a poll. */
+let nextChange = 0;
 /** Only the latest of overlapping redraws draws, so an older read can't win. */
-let limitsDrawn = 0;
-async function showLimits() {
-  const mine = ++limitsDrawn;
-  const settings = await loadSettings();
-  if (mine === limitsDrawn) drawLimits($('#limits'), settings, limitsHooks);
+let nowDrawn = 0;
+
+async function showNow() {
+  const mine = ++nowDrawn;
+  const [state, settings] = await Promise.all([loadCoreState(), loadSettings()]);
+  if (mine !== nowDrawn) return;
+  const now = Date.now();
+  drawNow($('#now'), state, settings, now, limitHooks);
+  clearTimeout(nextChange);
+  const at = readoutChangesAt(state, settings, now);
+  if (at) nextChange = setTimeout(showNow, at - now + 50);
 }
 
-// ── watched sites ────────────────────────────────────────────────────────
-
-async function saveSites() {
-  const typed = normalizeSites(/** @type {HTMLTextAreaElement} */ ($('#sites')).value.split(/\s+/));
-  // Ask before any other await, while the click still counts as a gesture.
-  // Sites already granted pass without a prompt.
-  const ok = typed.length ? await chrome.permissions.request({ origins: typed.flatMap(originsFor) }).catch(() => false) : true;
-  let granted = typed;
-  if (!ok) {
-    granted = [];
-    for (const site of typed) {
-      if (await chrome.permissions.contains({ origins: originsFor(site) })) granted.push(site);
-    }
-  }
-  /** @type {string[]} */
-  let removed = [];
-  // In the same queue as every other change, so a slider moved meanwhile isn't lost.
-  changeSettings((s) => {
-    removed = s.sites.filter((site) => !granted.includes(site) && !DEFAULT_SETTINGS.sites.includes(site));
-    return { ...s, sites: granted };
-  });
-  await saving;
-  // Give back optional permissions for sites taken off the list.
-  if (removed.length) await chrome.permissions.remove({ origins: removed.flatMap(originsFor) }).catch(() => false);
-  /** @type {HTMLTextAreaElement} */ ($('#sites')).value = granted.join('\n');
-  const skipped = typed.filter((s) => !granted.includes(s));
-  status('#sites-status', skipped.length ? `Not allowed, so not watched: ${skipped.join(', ')}` : 'Saved.', skipped.length > 0);
+async function showHistory() {
+  const [history, settings] = await Promise.all([loadHistory(), loadSettings()]);
+  drawHistory($('#history'), history, settings.sites, Date.now());
+  /** @type {HTMLButtonElement} */ ($('#clear-history')).disabled = Object.keys(history).length === 0;
+  $('#history-status').textContent = Object.keys(history).length ? 'daily counts, 30 days' : 'nothing kept';
 }
 
-// ── words ────────────────────────────────────────────────────────────────
+// ── what does it say ─────────────────────────────────────────────────────
+
+/** What was last shown in the box, to save only a real change on leaving it. */
+let wordsShown = '';
 
 async function showWords() {
   const sources = await readWordsSources();
   const edits = sources.find((s) => s.source === 'edits')?.text;
   const { words, from } = mergeWords(sources);
-  /** @type {HTMLTextAreaElement} */ ($('#words')).value = edits ?? formatWords(words);
   const label = { edits: 'saved here', local: 'words.local.txt', default: 'default words' };
-  $('#sources').replaceChildren(
+  $('#groups').replaceChildren(
     ...GROUPS.map((g) => {
-      const span = document.createElement('span');
-      span.className = from[g] ?? '';
-      span.textContent = `${g}: ${from[g] ? label[from[g]] : 'missing'}`;
-      return span;
+      const lines = words[g] ?? [];
+      const li = el('li', 'group');
+      li.dataset.group = g;
+      const head = el('span', 'group-head');
+      head.append(el('b', '', g), el('span', `from ${from[g] ?? 'missing'}`, from[g] ? label[from[g]] : 'missing'));
+      const preview = el('span', 'preview', lines[0] ?? '');
+      if (lines.length > 1) preview.append(el('span', 'more', ` +${lines.length - 1} more`));
+      li.append(head, preview);
+      return li;
     }),
   );
+  const box = /** @type {HTMLTextAreaElement} */ ($('#words'));
+  wordsShown = edits ?? formatWords(words);
+  if (box !== document.activeElement) box.value = wordsShown;
   /** @type {HTMLButtonElement} */ ($('#revert-words')).disabled = edits == null;
 }
 
-async function saveWords() {
+async function saveWordsOnLeave() {
   const text = /** @type {HTMLTextAreaElement} */ ($('#words')).value;
+  if (text === wordsShown) return;
   await saveWordsEdits(text);
   await showWords();
-  status('#words-status', 'Saved.');
+  saved();
 }
 
 async function revertWords() {
   await forgetWordsEdits();
   await showWords();
-  status('#words-status', 'Using words.local.txt, then the default words.');
+  saved('using words.local.txt, then the default words');
 }
 
-// ── journal ──────────────────────────────────────────────────────────────
+// ── where does it watch ──────────────────────────────────────────────────
+
+async function showSites() {
+  const settings = await loadSettings();
+  const list = $('#sites');
+  // Drawn again only when the list itself changes, not on every setting.
+  if ([...list.children].map((li) => /** @type {HTMLElement} */ (li).dataset.site).join(' ') === settings.sites.join(' ')) return;
+  const hadFocus = list.contains(document.activeElement);
+  list.replaceChildren(
+    ...settings.sites.map((site) => {
+      const li = el('li', 'site-line');
+      li.dataset.site = site;
+      const off = el('button', 'btn warn small', 'Stop watching');
+      off.setAttribute('aria-label', `Stop watching ${site}`);
+      off.addEventListener('click', () => stopWatching(site));
+      li.append(el('span', 'name', site), off);
+      return li;
+    }),
+  );
+  // The button pressed has gone with its site: focus goes on to adding one.
+  if (hadFocus) $('#new-site').focus();
+}
+
+/** @param {SubmitEvent} e */
+async function watchSite(e) {
+  e.preventDefault();
+  const input = /** @type {HTMLInputElement} */ ($('#new-site'));
+  const [site] = normalizeSites([input.value]);
+  if (!site) return saved('not a site');
+  // Ask before any other await, while the press still counts as a gesture.
+  const ok = await chrome.permissions.request({ origins: originsFor(site) }).catch(() => false);
+  if (!ok) return saved(`not allowed, so not watched: ${site}`);
+  try {
+    await changeSettings((s) => ({ ...s, sites: s.sites.includes(site) ? s.sites : [...s.sites, site] }));
+    input.value = '';
+  } catch {
+    // "not saved" is already showing.
+  }
+}
+
+/** @param {string} site */
+async function stopWatching(site) {
+  const settings = await loadSettings();
+  // Give the permission back, unless the extension holds it from install.
+  const required = chrome.runtime.getManifest().host_permissions ?? [];
+  try {
+    await changeSettings((s) => ({ ...s, sites: s.sites.filter((x) => x !== site) }));
+  } catch {
+    return; // still watched; "not saved" is showing
+  }
+  if (settings.sites.includes(site)) {
+    const optional = originsFor(site).filter((o) => !required.includes(o));
+    if (optional.length) await chrome.permissions.remove({ origins: optional }).catch(() => false);
+  }
+}
+
+// ── what does it keep ────────────────────────────────────────────────────
 
 async function showJournal() {
   const journal = await loadJournal();
-  status('#journal-status', journal.length === 1 ? '1 line kept.' : `${journal.length} lines kept.`);
+  $('#journal-status').textContent = journal.length === 1 ? '1 line kept' : `${journal.length} lines kept`;
   /** @type {HTMLButtonElement} */ ($('#export-journal')).disabled = journal.length === 0;
   /** @type {HTMLButtonElement} */ ($('#clear-journal')).disabled = journal.length === 0;
 }
@@ -191,39 +277,24 @@ async function askClearJournal() {
   if (!confirm('Clear every journal line kept in this browser?')) return;
   await clearJournal();
   await showJournal();
-}
-
-// ── now and history ──────────────────────────────────────────────────────
-
-/** One timer, to the next moment the readout changes on its own; not a poll. */
-let nextChange = 0;
-
-async function showNow() {
-  const [state, settings] = await Promise.all([loadCoreState(), loadSettings()]);
-  const now = Date.now();
-  drawNow($('#now'), state, settings, now);
-  clearTimeout(nextChange);
-  const at = readoutChangesAt(state, settings, now);
-  if (at) nextChange = setTimeout(showNow, at - now + 50);
-}
-
-async function showHistory() {
-  const [history, settings] = await Promise.all([loadHistory(), loadSettings()]);
-  drawHistory($('#history'), history, settings.sites, Date.now());
-  /** @type {HTMLButtonElement} */ ($('#clear-history')).disabled = Object.keys(history).length === 0;
+  saved('journal cleared');
 }
 
 async function askClearHistory() {
   if (!confirm('Clear the daily tallies kept in this browser?')) return;
   // Through the worker, so the clear can't land between its read and write of the tally.
   await chrome.runtime.sendMessage({ type: MESSAGE.clearHistory });
-  status('#history-status', 'Cleared.');
+  saved('history cleared');
 }
 
 // ── wire up ──────────────────────────────────────────────────────────────
 
-$('#save-sites').addEventListener('click', saveSites);
-$('#save-words').addEventListener('click', saveWords);
+$('#add-site').addEventListener('submit', (e) => watchSite(/** @type {SubmitEvent} */ (e)));
+$('#words').addEventListener('blur', saveWordsOnLeave);
+// Closing the tab or reloading may never blur the box: save then too.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') saveWordsOnLeave();
+});
 $('#revert-words').addEventListener('click', revertWords);
 $('#export-journal').addEventListener('click', exportJournal);
 $('#clear-journal').addEventListener('click', askClearJournal);
@@ -232,7 +303,8 @@ onStoreChange((changes) => {
   if (changes.journal) showJournal();
   if (changes.signals || changes.rungs || changes.chosenUntil || changes.tabs || changes.settings) showNow();
   if (changes.history || changes.settings) showHistory();
-  if (changes.settings) showLimits();
+  if (changes.settings) showSites();
+  if (changes.words) showWords();
 });
 // Time moves the readout (returns roll off, a rest arrives) without a
 // storage change; coming back to the page redraws it.
@@ -240,4 +312,4 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') Promise.all([showNow(), showHistory()]);
 });
 
-await Promise.all([initSettings(), showLimits(), showWords(), showJournal(), showNow(), showHistory()]);
+await Promise.all([initSettings(), showWords(), showSites(), showJournal(), showNow(), showHistory()]);
