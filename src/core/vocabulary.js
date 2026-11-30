@@ -48,3 +48,10 @@ export const RETURN_GAP_MINUTES = 2;
 
 /** Returns are counted over a rolling span of this many minutes: an hour. */
 export const RETURNS_SPAN_MINUTES = 60;
+
+/**
+ * The most one span of attention counts, in minutes. The shell accounts
+ * attention every minute (its dwell alarm), so a longer span means the
+ * computer slept with the tab in front of it, and sleep is not attention.
+ */
+export const MAX_SPAN_MINUTES = 3;

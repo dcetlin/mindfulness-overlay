@@ -9,6 +9,7 @@
 
 import { onPage, onArrive, onStay, onSeen, afterPractice, signalValues, readSignals, emptySignals } from './signals.js';
 import { driftOf, nextRung } from './drift.js';
+import { MAX_SPAN_MINUTES } from './vocabulary.js';
 
 /** @typedef {import('./signals.js').SiteSignals} SiteSignals */
 /** @typedef {import('./sighting.js').Sighting} Sighting */
@@ -62,6 +63,18 @@ export function readState(raw) {
  */
 export function inChosenWindow(chosenUntil, now) {
   return chosenUntil > now;
+}
+
+/**
+ * How much of a span of attention counts: all of it, up to MAX_SPAN_MINUTES.
+ * Every place that turns a tab's time into a count (dwell here, minutes in
+ * the daily tally) measures it with this.
+ * @param {number} since  when the tab's attention was last accounted
+ * @param {number} now
+ * @returns {number} ms
+ */
+export function spanOf(since, now) {
+  return Math.min(Math.max(0, now - since), MAX_SPAN_MINUTES * 60_000);
 }
 
 /**
@@ -213,7 +226,9 @@ function countOutsideWindow(next, site, now, seen, change) {
 }
 
 /**
- * Account a tab's time since it was last accounted.
+ * Account a tab's time since it was last accounted. A span longer than
+ * MAX_SPAN_MINUTES (the computer slept) counts up to the cap and ends
+ * there; now is an arrival, so a sleep as long as a rest is a rest.
  * @param {CoreState} state
  * @param {number | string} tabId
  * @param {number} now
@@ -223,7 +238,12 @@ function settle(state, tabId, now) {
   const next = copy(state);
   const tab = next.tabs[tabId];
   if (!tab || tab.since == null) return next;
-  countOutsideWindow(next, tab.site, now, true, (s) => onStay(s, now - tab.since, tab.kind, now));
+  const span = spanOf(tab.since, now);
+  const ended = tab.since + span;
+  countOutsideWindow(next, tab.site, now, true, (s) => {
+    const stayed = onStay(s, span, tab.kind, ended);
+    return ended < now ? onArrive(stayed, now) : stayed;
+  });
   next.tabs[tabId] = { ...tab, since: now };
   return next;
 }

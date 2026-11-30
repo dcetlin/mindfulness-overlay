@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  dayOf, lastDays, emptyTally, readHistory, tallyUpdate, tallyPractice, tallyWindow, tallyOf, KEEP_DAYS, MAX_SPAN_MINUTES,
+  dayOf, lastDays, emptyTally, readHistory, tallyUpdate, tallyPractice, tallyWindow, tallyOf, KEEP_DAYS,
 } from '../../src/core/history.js';
+import { MAX_SPAN_MINUTES } from '../../src/core/vocabulary.js';
 import { emptyState, onTabPage, onTabAttention, onTick, onTabClosed, onChosenWindow } from '../../src/core/state.js';
 
 const MIN = 60_000;

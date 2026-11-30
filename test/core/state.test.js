@@ -5,12 +5,19 @@ import {
 } from '../../src/core/state.js';
 import { signalValues } from '../../src/core/signals.js';
 import { DEFAULT_SETTINGS } from '../../src/core/settings.js';
+import { MAX_SPAN_MINUTES } from '../../src/core/vocabulary.js';
 
 const MIN = 60_000;
 const T0 = 1_700_000_000_000;
 const LIMITS = DEFAULT_SETTINGS.limits;
 const yt = (kind) => ({ site: 'youtube.com', kind });
 const values = (state, now) => signalValues(state.signals['youtube.com'], now);
+
+/** Tick every minute after `from`, up to and including `to`, as the shell's dwell alarm does. */
+function tickEach(state, from, to) {
+  for (let t = from + MIN; t <= to; t += MIN) state = onTick(state, t).state;
+  return state;
+}
 
 /** Watch n videos in tab 1, one a minute. */
 function watch(state, n, start = T0) {
@@ -49,7 +56,7 @@ test('dwell accrues only while a feed tab has attention, on each tick', () => {
   assert.equal(anyAttending(state), false);
   state = onTabAttention(state, 1, true, T0).state;
   assert.equal(anyAttending(state), true);
-  state = onTick(state, T0 + 10 * MIN).state;
+  state = tickEach(state, T0, T0 + 14 * MIN);
   state = onTabAttention(state, 1, false, T0 + 15 * MIN).state;
   state = onTick(state, T0 + 20 * MIN).state; // no attention: nothing accrues
   assert.equal(values(state, T0 + 20 * MIN).dwell, 15);
@@ -62,7 +69,7 @@ test('switching to an item stops dwell; the feed time before it counts', () => {
   let { state } = onTabPage(emptyState(), 1, yt('feed'), 'home', T0);
   state = onTabAttention(state, 1, true, T0).state;
   state = onTabPage(state, 1, yt('item'), 'v', T0 + 3 * MIN).state;
-  state = onTick(state, T0 + 30 * MIN).state;
+  state = tickEach(state, T0 + 3 * MIN, T0 + 30 * MIN);
   assert.equal(values(state, T0 + 30 * MIN).dwell, 3);
 });
 
@@ -72,6 +79,7 @@ test('arriving with attention counts a return; a closed tab settles its time', (
   state = onTabAttention(state, 1, false, T0 + MIN).state;
   state = onTabAttention(state, 1, true, T0 + 5 * MIN).state;
   assert.equal(values(state, T0 + 5 * MIN).returns, 2);
+  state = tickEach(state, T0 + 5 * MIN, T0 + 8 * MIN);
   state = onTabClosed(state, 1, T0 + 9 * MIN);
   assert.equal(state.tabs[1], undefined);
   assert.equal(values(state, T0 + 9 * MIN).dwell, 5);
@@ -117,10 +125,29 @@ test('inside a chosen window, attention and minutes count nothing but keep the s
   state = onTick(state, T0 + 10 * MIN).state;
   const s = state.signals['youtube.com'];
   assert.deepEqual([s.returns.length, s.dwellMs, s.lastSeen], [0, 0, T0 + 10 * MIN]);
-  // Minutes since the last settle are charged when they are settled, even
-  // across the window's end. (In use the minute alarm keeps that to a minute.)
-  state = onTick(state, until + 5 * MIN).state;
-  assert.equal(values(state, until + 5 * MIN).dwell, 10);
+  // Past the window, each minute counts again, including the one settled
+  // at the window's end.
+  state = tickEach(state, T0 + 10 * MIN, until + 5 * MIN);
+  assert.equal(values(state, until + 5 * MIN).dwell, 6);
+});
+
+test('a span of attention adds at most MAX_SPAN_MINUTES of dwell: a computer asleep on the feed is not time in it', () => {
+  let state = onTabPage(emptyState(), 1, yt('feed'), 'f', T0).state;
+  state = onTabAttention(state, 1, true, T0).state;
+  state = onTick(state, T0 + MIN).state;                    // one minute in the feed
+  state = onTick(state, T0 + 7 * MIN).state;                // a six-minute nap: past the cap, short of a rest
+  assert.equal(values(state, T0 + 7 * MIN).dwell, 1 + MAX_SPAN_MINUTES);
+});
+
+test('waking after a sleep as long as a rest is a rest: the run starts over, and nothing is due', () => {
+  let state = onTabPage(emptyState(), 1, yt('feed'), 'f', T0).state;
+  state = onTabAttention(state, 1, true, T0).state;
+  state = tickEach(state, T0, T0 + 28 * MIN);                     // 28 minutes in the feed: near the veil
+  const wake = T0 + 28 * MIN + 8 * 60 * MIN;
+  state = onTick(state, wake).state;                               // the alarm fires on waking
+  assert.deepEqual(values(state, wake), { chain: 0, dwell: 0, returns: 1, hops: 0 }, 'waking is an arrival after a rest');
+  assert.equal(rungDue(state, 'youtube.com', LIMITS, wake).show, null);
+  assert.equal(state.signals['youtube.com'].runStart, wake);
 });
 
 test('readState accepts empty or partial storage', () => {

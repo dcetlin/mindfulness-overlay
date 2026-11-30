@@ -38,7 +38,7 @@ It watches four broad rhythms on each watched site. Each **signal** has a **limi
 - **veil** at 1.5×: the page dims behind a card offering four **practices** (breath hold, posture, walk, journal). "Keep watching" appears after four seconds.
 - **pause** at 2×: the page goes dark. Press and hold the ring while you hold your breath; letting go drains it. Then choose: step away, or go back on purpose for a **chosen window**, during which everything stays quiet.
 
-Taking any practice, or passing a pause, starts every signal over. Ten minutes away from a site (a rest) starts its chain, dwell and hops over; returns roll off after an hour. A rung shows when drift first reaches it, then asks again every five minutes while drift stays there. Videos are paused under the veil and resume if you keep watching or go back on purpose.
+Time is counted once a minute while a watched tab is in front of you; a longer gap (the computer slept) counts as three minutes at most, for dwell and for the daily tally alike, and the rest of it is time away: sleep as long as a rest is a rest. Taking any practice, or passing a pause, starts every signal over. Ten minutes away from a site (a rest) starts its chain, dwell and hops over; returns roll off after an hour. A rung shows when drift first reaches it, then asks again every five minutes while drift stays there. Videos are paused under the veil and resume if you keep watching or go back on purpose.
 
 Nothing locks. Each rung costs a little more to pass: nothing, a few seconds, one breath.
 
