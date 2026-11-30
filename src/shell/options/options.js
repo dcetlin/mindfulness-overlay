@@ -107,7 +107,7 @@ async function showWords() {
   const edits = sources.find((s) => s.source === 'edits')?.text;
   const { words, from } = mergeWords(sources);
   /** @type {HTMLTextAreaElement} */ ($('#words')).value = edits ?? formatWords(words);
-  const label = { edits: 'saved here', local: 'words.local.txt', default: 'placeholder' };
+  const label = { edits: 'saved here', local: 'words.local.txt', default: 'default words' };
   $('#sources').replaceChildren(
     ...GROUPS.map((g) => {
       const span = document.createElement('span');
@@ -129,7 +129,7 @@ async function saveWords() {
 async function revertWords() {
   await forgetWordsEdits();
   await showWords();
-  status('#words-status', 'Using words.local.txt, then the placeholders.');
+  status('#words-status', 'Using words.local.txt, then the default words.');
 }
 
 // ── journal ──────────────────────────────────────────────────────────────

@@ -68,9 +68,9 @@ Words come from three places. Each group is taken from the first that has lines 
 
 1. **The options page.** Edit and press *Save words*. Saving keeps every group as shown, so later changes to the files are hidden until you press *Forget my edits*.
 2. **`words.local.txt`**, next to `manifest.json`. Copy `words.default.txt` to start. It is gitignored, so your words never get committed. Reload the extension after you change it.
-3. **`words.default.txt`**, the placeholders that ship with the repo.
+3. **`words.default.txt`**, the default words that ship with the repo. They are written in one voice, with `{YOUR NAME}` where a name goes.
 
-A local file can hold only the groups you have written so far; the rest fall through to the placeholders. The options page shows where each group is coming from.
+A local file can hold only the groups you have written so far; the rest fall through to the defaults. The options page shows where each group is coming from.
 
 ## Settings
 
