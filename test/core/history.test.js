@@ -130,4 +130,5 @@ test('readHistory keeps what it can and drops junk', () => {
   assert.deepEqual(t, { ...emptyTally(), ms: 60000, peaks: { ...emptyTally().peaks, chain: 3 }, rungs: { ...emptyTally().rungs, veil: 1 } });
   assert.equal(h['2026-11-05'].toolbarWindows, 2);
   assert.deepEqual(readHistory('junk'), {});
+  assert.deepEqual(Object.keys(readHistory({ '2026-11-05': { sites: { 'twitter.com': { ms: 1 }, 'x.com': { ms: 2 } } } })['2026-11-05'].sites), ['x.com'], 'twitter.com days, from before it counted as x.com, are dropped');
 });

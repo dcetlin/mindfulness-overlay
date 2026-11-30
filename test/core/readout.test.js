@@ -18,6 +18,7 @@ test('one row per watched site: meters against limits, drift, and the rung it wo
   assert.deepEqual(yt.meters[0], { signal: 'chain', value: 6, limit: 4 });
   assert.deepEqual([yt.drift, yt.signal, yt.rung], [1.5, 'chain', 'veil']);
   assert.deepEqual([r.sites[1].drift, r.sites[1].rung], [0, null], 'an unseen site reads calm');
+  assert.deepEqual(r.sites[1].meters.map((m) => m.limit), [15, 15, 6, 4], "x.com's meters read x.com's own limits");
   assert.equal(r.chosenUntil, 0);
 });
 

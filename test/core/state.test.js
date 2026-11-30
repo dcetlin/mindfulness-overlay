@@ -4,12 +4,12 @@ import {
   emptyState, readState, onTabPage, onTabAttention, onTick, onTabClosed, onPractice, onChosenWindow, rungDue, anyAttending, inChosenWindow,
 } from '../../src/core/state.js';
 import { signalValues } from '../../src/core/signals.js';
-import { DEFAULT_SETTINGS } from '../../src/core/settings.js';
+import { DEFAULT_LIMITS } from '../../src/core/settings.js';
 import { MAX_SPAN_MINUTES } from '../../src/core/vocabulary.js';
 
 const MIN = 60_000;
 const T0 = 1_700_000_000_000;
-const LIMITS = DEFAULT_SETTINGS.limits;
+const LIMITS = DEFAULT_LIMITS;
 const yt = (kind) => ({ site: 'youtube.com', kind });
 const values = (state, now) => signalValues(state.signals['youtube.com'], now);
 
@@ -155,4 +155,18 @@ test('readState accepts empty or partial storage', () => {
   const s = readState({ signals: { 'x.com': { chain: 2 } }, chosenUntil: 5 });
   assert.equal(s.signals['x.com'].chain, 2);
   assert.equal(s.chosenUntil, 5);
+});
+
+test('state kept under twitter.com, from before it counted as x.com, is dropped', () => {
+  const s = readState({ signals: { 'twitter.com': { chain: 3 }, 'x.com': { chain: 1 } }, rungs: { 'twitter.com': { rung: 'veil', at: 1 } } });
+  assert.deepEqual(Object.keys(s.signals), ['x.com']);
+  assert.deepEqual(s.rungs, {});
+});
+
+test('each site climbs at its own limits', () => {
+  const x = { chain: 15, dwell: 15, returns: 6, hops: 4 };
+  let s = emptyState();
+  for (let i = 0; i < 4; i++) s = onTabPage(s, 1, { site: 'x.com', kind: 'item' }, 'p' + i, T0 + i).state;
+  assert.equal(rungDue(s, 'x.com', x, T0 + 10).show, null, 'four posts are not a chain on X');
+  assert.equal(rungDue(s, 'x.com', LIMITS, T0 + 10).show, 'whisper', 'but would be at the default limits');
 });

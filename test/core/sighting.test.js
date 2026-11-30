@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { siteOf, kindOf, toSighting, pageKey, normalizeSites } from '../../src/core/sighting.js';
+import { siteOf, kindOf, toSighting, pageKey, normalizeSites, namesOf } from '../../src/core/sighting.js';
 import { DEFAULT_SETTINGS } from '../../src/core/settings.js';
 
 const SITES = DEFAULT_SETTINGS.sites;
@@ -48,4 +48,16 @@ test('sites normalize from whatever was typed', () => {
     normalizeSites(['https://www.YouTube.com/feed', 'x.com', 'x.com', 'reddit.com:443', 'nonsense', '', 42]),
     ['youtube.com', 'x.com', 'reddit.com'],
   );
+});
+
+test('twitter.com is x.com under another name', () => {
+  assert.equal(siteOf('twitter.com', SITES), 'x.com');
+  assert.equal(siteOf('mobile.twitter.com', SITES), 'x.com');
+  assert.equal(siteOf('nottwitter.com', SITES), null);
+  assert.equal(siteOf('twitter.com', ['youtube.com']), null, 'only while x.com is watched');
+  assert.deepEqual(toSighting('https://twitter.com/someone/status/123', SITES), { site: 'x.com', kind: 'item' });
+  assert.deepEqual(namesOf('x.com'), ['x.com', 'twitter.com']);
+  assert.deepEqual(namesOf('youtube.com'), ['youtube.com']);
+  assert.deepEqual(normalizeSites(['https://twitter.com/home', 'x.com']), ['x.com']);
+  assert.deepEqual(normalizeSites(['mobile.twitter.com']), ['x.com'], 'a subdomain of the alias too');
 });

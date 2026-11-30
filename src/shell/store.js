@@ -34,6 +34,16 @@ export async function saveSettings(settings) {
   await local().set({ settings: normalizeSettings(settings) });
 }
 
+/**
+ * Settings saved by v1 still hold one set of limits for every site: write
+ * them back made whole, so that set becomes each site's own and its key goes.
+ * Nothing happens to settings already in today's shape.
+ */
+export async function settleSettings() {
+  const { settings } = await local().get('settings');
+  if (settings && typeof settings === 'object' && 'limits' in settings) await local().set({ settings: normalizeSettings(settings) });
+}
+
 // ── core state ───────────────────────────────────────────────────────────
 
 /** @returns {Promise<CoreState>} */

@@ -24,6 +24,9 @@ p{margin:0}
 label.tune{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;font-size:14px}
 label.tune small{grid-column:1/-1;color:var(--muted);font-size:12.5px}
 label.tune output{font:12.5px var(--f-mono);color:var(--muted);font-variant-numeric:tabular-nums}
+label.tune .from{font:11.5px var(--f-mono);color:var(--muted);margin-left:8px;padding:0 6px;border-radius:4px;border:1px solid var(--line)}
+label.tune .from.own{color:var(--breath);border-color:var(--breath);background:var(--breath-soft)}
+.limits{display:grid;gap:16px}
 label.tune input{grid-column:1/-1;accent-color:var(--breath);width:100%;margin:4px 0 0}
 fieldset{border:none;padding:0;margin:0;display:grid;gap:8px}
 legend{font-size:14px;font-weight:500;margin-bottom:6px;padding:0}

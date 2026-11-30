@@ -1,6 +1,17 @@
 // What a person can tune, and how stored settings are made whole. Pure.
 //
-//   settings == limits + breath hold + chosen window + top rung + walk + watched sites
+//   settings == site limits + breath hold + chosen window + top rung + walk + watched sites
+//
+// Limits are per site, by one rule:
+//
+//   a site's limits == its defaults + your own for that site
+//   its defaults    == what ships: DEFAULT_LIMITS, with the site's SITE_LIMITS row over them
+//
+//   DEFAULT_LIMITS == what ships for any site; never stored, never tuned
+//   SITE_LIMITS    == what ships for one site, over DEFAULT_LIMITS (x.com's chain and feed)
+//   siteLimits     == your own, per site and per signal; a site's "Use defaults" clears them
+//
+// So "default" always means what ships, and "Use defaults" always restores it.
 
 import { SIGNALS } from './vocabulary.js';
 import { normalizeSites } from './sighting.js';
@@ -9,8 +20,9 @@ import { normalizeSites } from './sighting.js';
 
 /**
  * walkTab: what a walk does with the tab, leave it veiled or close it.
+ * @typedef {Partial<Record<Signal, number>>} SomeLimits
  * @typedef {{
- *   limits: Record<Signal, number>,
+ *   siteLimits: Record<string, SomeLimits>,
  *   holdSeconds: number,
  *   windowMinutes: number,
  *   topRung: 'hold' | 'invite',
@@ -19,15 +31,47 @@ import { normalizeSites } from './sighting.js';
  * }} Settings
  */
 
+/** What ships for any site. @type {Readonly<Record<Signal, number>>} */
+export const DEFAULT_LIMITS = Object.freeze({ chain: 4, dwell: 20, returns: 5, hops: 4 });
+
+/**
+ * What ships for one site, over DEFAULT_LIMITS. A post takes seconds where a
+ * video takes minutes, so X's chain sits higher; its feed is where it pulls,
+ * so its dwell sits lower. Data, not a branch: any site may have a row.
+ * @type {Readonly<Record<string, Readonly<SomeLimits>>>}
+ */
+export const SITE_LIMITS = Object.freeze({
+  'x.com': Object.freeze({ chain: 15, dwell: 15, returns: 6 }),
+});
+
 /** @type {Readonly<Settings>} */
 export const DEFAULT_SETTINGS = Object.freeze({
-  limits: Object.freeze({ chain: 4, dwell: 20, returns: 5, hops: 4 }),
+  siteLimits: Object.freeze({}),
   holdSeconds: 15,
   windowMinutes: 15,
   topRung: 'hold',
   walkTab: 'veiled',
-  sites: Object.freeze(['youtube.com', 'x.com', 'twitter.com']),
+  sites: Object.freeze(['youtube.com', 'x.com']),
 });
+
+/**
+ * A site's defaults: what ships for it, and what its "Use defaults" restores.
+ * @param {string} site
+ * @returns {Record<Signal, number>}
+ */
+export function defaultLimitsFor(site) {
+  return { ...DEFAULT_LIMITS, ...SITE_LIMITS[site] };
+}
+
+/**
+ * A site's limits: its defaults, then your own.
+ * @param {Settings} settings
+ * @param {string} site
+ * @returns {Record<Signal, number>}
+ */
+export function limitsFor(settings, site) {
+  return { ...defaultLimitsFor(site), ...settings.siteLimits[site] };
+}
 
 /** The range each number setting may take. The options page's sliders read these too. */
 export const BOUNDS = Object.freeze({
@@ -47,19 +91,55 @@ export const BOUNDS = Object.freeze({
  */
 export function normalizeSettings(raw) {
   const r = /** @type {Record<string, any>} */ (raw && typeof raw === 'object' ? raw : {});
-  const limitsIn = r.limits && typeof r.limits === 'object' ? r.limits : {};
-  /** @type {Record<Signal, number>} */
-  const limits = /** @type {any} */ ({});
-  for (const s of SIGNALS) limits[s] = clampNumber(limitsIn[s], BOUNDS[s], DEFAULT_SETTINGS.limits[s]);
+  /** @type {Record<string, SomeLimits>} */
+  const siteLimits = {};
+  for (const [typed, own] of Object.entries(r.siteLimits && typeof r.siteLimits === 'object' ? r.siteLimits : {})) {
+    const [site] = normalizeSites([typed]);
+    if (!site || !own || typeof own !== 'object') continue;
+    /** @type {SomeLimits} */
+    const some = { ...siteLimits[site] };
+    for (const s of SIGNALS) {
+      const n = clampNumber(own[s], BOUNDS[s], NaN); // junk is not a limit of your own
+      if (!Number.isNaN(n)) some[s] = n;
+    }
+    if (Object.keys(some).length) siteLimits[site] = some;
+  }
   const sites = Array.isArray(r.sites) ? normalizeSites(r.sites) : [...DEFAULT_SETTINGS.sites];
+  fromV1(r.limits, sites, siteLimits);
   return {
-    limits,
+    siteLimits,
     holdSeconds: clampNumber(r.holdSeconds, BOUNDS.holdSeconds, DEFAULT_SETTINGS.holdSeconds),
     windowMinutes: clampNumber(r.windowMinutes, BOUNDS.windowMinutes, DEFAULT_SETTINGS.windowMinutes),
     topRung: r.topRung === 'invite' ? 'invite' : 'hold',
     walkTab: r.walkTab === 'closed' ? 'closed' : 'veiled',
     sites,
   };
+}
+
+/**
+ * v1 kept one set of limits for every site. Each of its values that differs
+ * from what ships becomes your own on every watched site that ships nothing
+ * of its own (youtube.com; x.com keeps its shipped values), where you haven't
+ * set that limit since. The stored key itself is dropped by settleSettings
+ * (store.js) on install and update, or by any save before that.
+ * @param {unknown} v1
+ * @param {readonly string[]} sites
+ * @param {Record<string, SomeLimits>} siteLimits  filled in place
+ */
+function fromV1(v1, sites, siteLimits) {
+  if (!v1 || typeof v1 !== 'object') return;
+  const old = /** @type {Record<string, unknown>} */ (v1);
+  /** @type {SomeLimits} */
+  const differs = {};
+  for (const s of SIGNALS) {
+    const n = clampNumber(old[s], BOUNDS[s], DEFAULT_LIMITS[s]);
+    if (n !== DEFAULT_LIMITS[s]) differs[s] = n;
+  }
+  if (!Object.keys(differs).length) return;
+  for (const site of sites) {
+    if (Object.hasOwn(SITE_LIMITS, site)) continue;
+    siteLimits[site] = { ...differs, ...siteLimits[site] };
+  }
 }
 
 /**
