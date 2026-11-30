@@ -166,6 +166,72 @@ test('stepping away leaves the tab veiled, in your words, until you are back', a
   }
 });
 
+test('any held key passes the breath, without the ring focused; only its own release lets go', async () => {
+  const { browser, page } = await open('https://www.youtube.com/', { limits: { ...LIMITS, chain: 1 } });
+  try {
+    // The site's own shortcuts listen on the document; they must hear none of the hold.
+    await page.evaluate(() => {
+      window.siteHeard = [];
+      for (const type of ['keydown', 'keyup']) document.addEventListener(type, (e) => window.siteHeard.push(`${type} ${e.key}`));
+    });
+    const count = async () => Number((await overlayInside(page)).text.match(/(\d+) (?:hold any key|begin again)/)?.[1]);
+    await spaGo(page, '/watch?v=1');
+    await waitForRung(page, 'whisper');
+    await spaGo(page, '/watch?v=2');
+    await waitForRung(page, 'pause', 'hold');
+    await sleep(400); // the ring takes focus
+    await page.mouse.click(8, 8); // the dark cover, away from the ring
+    assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'focus is off the ring');
+
+    // A letter held, then let go early: the ring drains and the pause stays.
+    // Its auto-repeat doesn't speed the hold (holdSeconds is 3).
+    assert.equal(await count(), 3);
+    await page.keyboard.down('KeyA');
+    for (let i = 0; i < 12; i++) {
+      await sleep(100);
+      await page.keyboard.down('KeyA'); // repeat: true
+    }
+    assert.ok([1, 2].includes(await count()), 'over a second held, and not passed: the repeats neither end nor speed it');
+    await page.keyboard.up('KeyA');
+    await sleep(1200);
+    assert.deepEqual(await rungOf(page), { rung: 'pause', card: 'hold' });
+    assert.equal(await count(), 3, 'a hold let go early drains');
+
+    // A hold belongs to the key that started it. Releasing it ends the hold;
+    // a second key's auto-repeat afterwards doesn't start one.
+    await page.keyboard.down('KeyB');
+    await page.keyboard.down('KeyX');
+    await sleep(300);
+    await page.keyboard.up('KeyB');
+    for (let i = 0; i < 40; i++) {
+      await sleep(100);
+      await page.keyboard.down('KeyX'); // repeat: true
+    }
+    await page.keyboard.up('KeyX');
+    assert.deepEqual(await rungOf(page), { rung: 'pause', card: 'hold' }, 'a repeat never starts a hold');
+
+    // Tab still moves focus: from the page into the overlay.
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate((sel) => document.activeElement === document.querySelector(sel), OVERLAY), true, 'Tab moved focus');
+    await page.mouse.click(8, 8);
+    assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'focus is off the ring again');
+
+    // Hold a letter through the breath, focus still off the ring; another key
+    // pressed and released meanwhile doesn't end it.
+    const began = Date.now();
+    await page.keyboard.down('KeyH');
+    await sleep(800);
+    await page.keyboard.press('KeyJ');
+    await waitForRung(page, 'pause', 'choice');
+    assert.ok(Date.now() - began >= 2800, 'the hold took its full three seconds');
+    await page.keyboard.up('KeyH');
+    assert.deepEqual(await page.evaluate(() => window.siteHeard), ['keydown Tab', 'keyup Tab'], 'the site heard only the Tab');
+    assert.equal((await browser.storage(['signals'])).signals['youtube.com'].chain, 0, 'a passed pause resets the signals');
+  } finally {
+    await browser.close();
+  }
+});
+
 test('invitation only offers the choice beside the ring; stepping away can close the tab', async () => {
   const { browser, page } = await open('https://www.youtube.com/', { topRung: 'invite', walkTab: 'closed', limits: { ...LIMITS, chain: 1 } });
   try {
@@ -175,12 +241,14 @@ test('invitation only offers the choice beside the ring; stepping away can close
     await waitForRung(page, 'pause', 'hold');
     await sleep(400); // the ring takes focus
 
-    // Hold, then Tab to "Step away" with the key still down: the hold lets go,
-    // and releasing the key there does not press the button.
+    // Hold, then Tab to "Step away" with the key still down: focus moving
+    // lets go, and neither the key's repeats nor its release there press the
+    // button (which would close the tab).
     await page.keyboard.down('Space');
     await sleep(500);
     await page.keyboard.press('Tab');
     await sleep(4000);
+    for (let i = 0; i < 5; i++) await page.keyboard.down('Space'); // repeat: true
     await page.keyboard.up('Space');
     await sleep(300);
     assert.deepEqual(await rungOf(page), { rung: 'pause', card: 'hold' }, 'a hold away from the ring does not pass');

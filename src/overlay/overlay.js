@@ -14,10 +14,10 @@
 // rung and which card are up without opening the closed shadow root.
 
 (() => {
-  // Bumped whenever create()'s hooks or the cue it reads change shape. After
-  // an update, an open tab still holds the old copy's global; a newer page
-  // script must not pair with it.
-  const VERSION = 2;
+  // Bumped whenever create()'s hooks, the cue it reads or what the person
+  // does with it change. After an update, an open tab still holds the old
+  // copy's global; a newer page script must not pair with it.
+  const VERSION = 3;
   if (globalThis.mindfulnessOverlay?.version === VERSION) return;
 
   // What the shell hands the overlay (a cue) and what it hands back (a
@@ -40,6 +40,8 @@
   const WAIT_MS = 4000; // a waiting button ("Keep watching", "I'm back") can be pressed after this
   const THANKS_MS = 2600;
   const RING_R = 84;
+  /** Keys a breath hold never takes: their jobs stay the browser's and the page's. */
+  const LEFT_TO_BROWSER = new Set(['Tab', 'Escape', 'Shift', 'CapsLock']);
   const RING_C = 2 * Math.PI * RING_R;
 
   /** @param {Hooks} hooks */
@@ -105,6 +107,7 @@
 
     const s = {
       host,
+      root,
       whisper,
       cover,
       ready,
@@ -304,9 +307,20 @@
   }
 
   /**
-   * Press and hold the ring for a breath. Holding fills it; letting go drains
-   * it, twice as fast. A hold only counts while the ring has it: focus moving
-   * away, the window losing focus or the page hiding all let go.
+   * Hold for a breath: hold any key, or press and hold the ring. Holding fills
+   * the ring; letting go drains it, twice as fast.
+   *
+   * A hold is owned by what started it, the pointer or one key, and only its
+   * own release ends it; a key's auto-repeat neither starts nor speeds one.
+   * Focus moving off a control in the overlay, the window losing focus or
+   * the page hiding let go too.
+   *
+   * Keys are heard on the window, in its capture phase, while the ring is up:
+   * the person needn't focus the ring first, and the keys of a hold don't
+   * reach the site's own shortcuts on its document. Tab and Escape keep their
+   * jobs, as do Space and Enter on a focused button; Shift, Caps Lock, the
+   * function keys and any key with Ctrl, Alt or Cmd are left to the browser.
+   * Which key is held is never kept past the hold or sent anywhere.
    * @param {Stage} s
    * @param {number} seconds
    * @param {() => void} onPassed
@@ -315,10 +329,10 @@
     const ring = el('div', 'ring');
     ring.tabIndex = 0;
     ring.setAttribute('role', 'button');
-    ring.setAttribute('aria-label', `Press and hold for ${seconds} seconds while you hold your breath`);
+    ring.setAttribute('aria-label', `Hold any key, or press and hold, for ${seconds} seconds while you hold your breath`);
     ring.innerHTML = `<svg viewBox="0 0 180 180" aria-hidden="true"><circle class="ring-bg" cx="90" cy="90" r="${RING_R}"/>`
       + `<circle class="ring-fg" cx="90" cy="90" r="${RING_R}" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}"/></svg>`
-      + `<div class="ring-label"><b></b><span>press and hold<br>while you hold</span></div>`;
+      + `<div class="ring-label"><b></b><span>hold any key<br>or press and hold<br>while you hold</span></div>`;
     const fg = /** @type {SVGCircleElement} */ (ring.querySelector('.ring-fg'));
     const secs = /** @type {HTMLElement} */ (ring.querySelector('b'));
     const hint = /** @type {HTMLElement} */ (ring.querySelector('.ring-label span'));
@@ -327,48 +341,111 @@
     let held = 0;
     let frame = 0;
     let last = 0;
-    let holding = false;
     let passed = false;
+    /**
+     * What owns the hold: 'pointer', or the held key's code; '' for none. It
+     * outlives the filling (a hold let go by focus moving, or passed) until
+     * that key comes up, so the key's repeats can't press the button that
+     * has focus next, and no other key can start a hold meanwhile.
+     * @type {string}
+     */
+    let owner = '';
+    let filling = false;
     const tick = (now) => {
       const dt = (now - last) / 1000;
       last = now;
-      held = holding ? held + dt : Math.max(0, held - dt * 2);
+      held = filling ? held + dt : Math.max(0, held - dt * 2);
       const f = Math.min(1, held / seconds);
       fg.style.strokeDashoffset = String(RING_C * (1 - f));
       secs.textContent = String(Math.max(0, Math.ceil(seconds - held)));
       if (f >= 1) {
         frame = 0;
+        filling = false;
         passed = true;
         return onPassed();
       }
-      frame = holding || held > 0 ? requestAnimationFrame(tick) : 0;
+      frame = filling || held > 0 ? requestAnimationFrame(tick) : 0;
     };
-    const start = (e) => {
-      e.preventDefault();
-      if (holding || passed) return;
-      if (e.pointerId != null) ring.setPointerCapture(e.pointerId);
-      holding = true;
+    /** @param {string} who */
+    const start = (who) => {
+      if (owner || passed) return;
+      owner = who;
+      filling = true;
       ring.classList.add('holding');
       last = performance.now();
       if (!frame) frame = requestAnimationFrame(tick);
     };
-    const stop = () => {
-      if (!holding) return;
-      holding = false;
+    /** The ring drains; the owner, if any, still owns its key. */
+    const letGo = () => {
+      if (!filling) return;
+      filling = false;
       ring.classList.remove('holding');
-      if (held > 0 && held < seconds) hint.textContent = 'begin again when ready';
+      if (held > 0) hint.textContent = 'begin again when ready';
     };
-    ring.addEventListener('pointerdown', start);
-    for (const type of ['pointerup', 'pointerleave', 'pointercancel']) ring.addEventListener(type, stop);
-    ring.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' || e.key === 'Enter') start(e);
+    /** The hold is over: the owner let go, or the window or page did. */
+    const end = () => {
+      letGo();
+      owner = '';
+    };
+
+    ring.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (owner || passed) return;
+      ring.setPointerCapture(e.pointerId);
+      start('pointer');
     });
-    ring.addEventListener('keyup', (e) => {
-      if (e.code === 'Space' || e.key === 'Enter') stop();
-    });
-    ring.addEventListener('blur', stop);
-    window.addEventListener('blur', stop, { signal: s.outside });
-    document.addEventListener('visibilitychange', stop, { signal: s.outside });
+    for (const type of ['pointerup', 'pointerleave', 'pointercancel']) {
+      ring.addEventListener(type, () => owner === 'pointer' && end());
+    }
+
+    /** Which key, by its place on the keyboard; by name, any case, if it has none. @param {KeyboardEvent} e */
+    const keyOf = (e) => e.code || e.key.toLowerCase();
+    /** @param {KeyboardEvent} e */
+    const chord = (e) => e.ctrlKey || e.altKey || e.metaKey;
+    /** Is this key the hold's to hear? @param {KeyboardEvent} e */
+    const heard = (e) => {
+      if (passed || chord(e) || LEFT_TO_BROWSER.has(e.key) || /^F\d+$/.test(e.key)) return false;
+      const focused = s.root.activeElement;
+      const presses = e.code === 'Space' || e.key === 'Enter';
+      return !(presses && focused !== ring && focused?.matches('button'));
+    };
+    // Keys whose keydown the hold kept from the page: only their keyups are
+    // kept too, so the page never misses the keyup of a key it saw go down.
+    /** @type {Set<string>} */
+    const kept = new Set();
+    /** @param {KeyboardEvent} e */
+    const swallow = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    /** @param {KeyboardEvent} e */
+    const keep = (e) => {
+      swallow(e);
+      kept.add(keyOf(e));
+    };
+    const listen = { capture: true, signal: s.outside };
+    window.addEventListener('keydown', (e) => {
+      // A chord ends a key's hold: on a Mac, a key let go while Cmd is down
+      // sends no keyup, and the hold would run on with nothing held.
+      if (owner && owner !== 'pointer' && chord(e)) {
+        kept.delete(owner); // its keyup may never come
+        return end();
+      }
+      if (owner && keyOf(e) === owner) return keep(e);
+      if (!heard(e)) return;
+      keep(e);
+      if (!e.repeat) start(keyOf(e));
+    }, listen);
+    window.addEventListener('keyup', (e) => {
+      if (!kept.delete(keyOf(e))) return;
+      swallow(e);
+      if (keyOf(e) === owner) end();
+    }, listen);
+    // Focus moving lets a key's hold go; a press on the ring moves focus to
+    // it, which must not let go of the press itself.
+    s.root.addEventListener('focusout', () => owner === 'pointer' || letGo(), { signal: s.outside });
+    window.addEventListener('blur', end, { signal: s.outside });
+    document.addEventListener('visibilitychange', end, { signal: s.outside });
     return ring;
   }
 

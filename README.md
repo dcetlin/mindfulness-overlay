@@ -8,7 +8,7 @@ Local-only: no network calls, no accounts. Nothing from the pages you visit is r
 
 | whisper | veil | pause | then choose |
 |---|---|---|---|
-| ![A whisper: one line fades in at the corner](docs/whisper.png) | ![The veil: the page dims behind a card of four practices](docs/veil.png) | ![The pause: press and hold the ring while you hold your breath](docs/pause.png) | ![After the hold: step away, or back on purpose](docs/choice.png) |
+| ![A whisper: one line fades in at the corner](docs/whisper.png) | ![The veil: the page dims behind a card of four practices](docs/veil.png) | ![The pause: hold any key, or press and hold the ring, while you hold your breath](docs/pause.png) | ![After the hold: step away, or back on purpose](docs/choice.png) |
 
 <sub>Placeholder words on a stand-in page, captured from the extension in headless Chromium.</sub>
 
@@ -36,7 +36,7 @@ It watches four broad rhythms on each watched site. Each **signal** has a **limi
 
 - **whisper** at 1×: a line fades in at the corner and out again. Costs nothing.
 - **veil** at 1.5×: the page dims behind a card offering four **practices** (breath hold, posture, walk, journal). "Keep watching" appears after four seconds.
-- **pause** at 2×: the page goes dark. Press and hold the ring while you hold your breath; letting go drains it. Then choose: step away, or go back on purpose for a **chosen window**, during which everything stays quiet.
+- **pause** at 2×: the page goes dark. Hold any key, or press and hold the ring, while you hold your breath; letting go drains it. The hold belongs to the key that began it, so pressing and releasing another key along the way doesn't end it. Tab and Escape keep their usual jobs; Tab moving focus off the ring lets it drain. Then choose: step away, or go back on purpose for a **chosen window**, during which everything stays quiet.
 
 Time is counted once a minute while a watched tab is in front of you; a longer gap (the computer slept) counts as three minutes at most, for dwell and for the daily tally alike, and the rest of it is time away: sleep as long as a rest is a rest. Taking any practice, or passing a pause, starts every signal over. Ten minutes away from a site (a rest) starts its chain, dwell and hops over; returns roll off after an hour. A rung shows when drift first reaches it, then asks again every five minutes while drift stays there. Videos are paused under the veil and resume if you keep watching or go back on purpose.
 
@@ -109,7 +109,7 @@ Kept in `chrome.storage.local`, on this computer only:
 
 Kept in `chrome.storage.session` (memory, gone when the browser closes): for each open watched tab, the site, the kind of page (an item such as a video or a post, a search, or a feed), whether it has your attention, and an eight-character hash used to tell one video from the next. The hash is salted with a random value made fresh each browser session, so a guessed video or search can't be checked against it.
 
-Never recorded: page titles, page text, anything you type on a page, full addresses, video ids, search terms. The address of a page is reduced to *site + kind of page* in one function (`src/core/sighting.js`) and goes no further. There are no network requests, no remote code and no web fonts; text uses the system's fonts.
+Never recorded: page titles, page text, anything you type on a page (the key you hold at the pause is known only while you hold it), full addresses, video ids, search terms. The address of a page is reduced to *site + kind of page* in one function (`src/core/sighting.js`) and goes no further. There are no network requests, no remote code and no web fonts; text uses the system's fonts.
 
 ## Permissions, and why
 
@@ -207,7 +207,7 @@ npx playwright install chromium
 npm run test:e2e      # the unpacked extension in headless Chromium
 ```
 
-The end-to-end tests run in a throwaway profile. Stand-in pages are served over local HTTPS on the watched sites' own hostnames, and every other hostname resolves to nowhere, so nothing reaches the network. They navigate the way YouTube and X do (`history.pushState`), and check that each rung appears, that a let-go breath drains and a full one passes, that a chosen window goes quiet, that a journal line is kept, that "close the tab" closes it, that an unwatched site gets nothing, that words precedence holds with a real `words.local.txt`, and that the options page follows the signals live and keeps today's tally.
+The end-to-end tests run in a throwaway profile. Stand-in pages are served over local HTTPS on the watched sites' own hostnames, and every other hostname resolves to nowhere, so nothing reaches the network. They navigate the way YouTube and X do (`history.pushState`), and check that each rung appears, that a let-go breath drains and a full one passes, that any held key passes it without the ring focused (and the page's own listeners never hear it), that a chosen window goes quiet, that a journal line is kept, that "close the tab" closes it, that an unwatched site gets nothing, that words precedence holds with a real `words.local.txt`, and that the options page follows the signals live and keeps today's tally.
 
 `tools/icons.mjs` redraws the icons.
 
