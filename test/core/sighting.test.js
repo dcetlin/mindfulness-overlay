@@ -33,22 +33,23 @@ test('a sighting keeps the site and kind and nothing of the URL', () => {
   assert.equal(toSighting('not a url', SITES), null);
 });
 
-test('pageKey tells videos apart, ignores noise params, and hides the id', () => {
-  const a = pageKey('https://www.youtube.com/watch?v=AAA');
-  assert.equal(a, pageKey('https://www.youtube.com/watch?v=AAA&pp=xyz&t=10'));
-  assert.notEqual(a, pageKey('https://www.youtube.com/watch?v=BBB'));
-  assert.notEqual(pageKey('https://x.com/search?q=one'), pageKey('https://x.com/search?q=two'));
+test('pageKey tells videos apart, ignores noise params, and hides the id behind a salt', () => {
+  const a = pageKey('https://www.youtube.com/watch?v=AAA', 's1');
+  assert.equal(a, pageKey('https://www.youtube.com/watch?v=AAA&pp=xyz&t=10', 's1'));
+  assert.notEqual(a, pageKey('https://www.youtube.com/watch?v=BBB', 's1'));
+  assert.notEqual(pageKey('https://x.com/search?q=one', 's1'), pageKey('https://x.com/search?q=two', 's1'));
   assert.match(a, /^[0-9a-f]{8}$/);
   assert.ok(!a.includes('AAA'));
+  assert.notEqual(a, pageKey('https://www.youtube.com/watch?v=AAA', 's2'), 'another session, another key');
 });
 
 test('settings normalize: defaults fill gaps, numbers clamp, junk falls back', () => {
   assert.deepEqual(normalizeSettings(undefined), { ...DEFAULT_SETTINGS, limits: { ...DEFAULT_SETTINGS.limits }, sites: [...SITES] });
-  const s = normalizeSettings({ limits: { chain: '7', dwell: 0, hops: 'x' }, holdSeconds: 9999, topRung: 'invite', walk: 'close' });
+  const s = normalizeSettings({ limits: { chain: '7', dwell: 0, hops: 'x' }, holdSeconds: 9999, topRung: 'invite', walkTab: 'closed' });
   assert.deepEqual(s.limits, { chain: 7, dwell: 1, returns: 5, hops: 4 });
-  assert.equal(s.holdSeconds, 300);
+  assert.equal(s.holdSeconds, 120);
   assert.equal(s.topRung, 'invite');
-  assert.equal(s.walk, 'close');
+  assert.equal(s.walkTab, 'closed');
   assert.equal(normalizeSettings({ topRung: 'wall' }).topRung, 'hold');
 });
 

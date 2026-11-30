@@ -11,27 +11,10 @@
 (() => {
   if (globalThis.mindfulnessOverlay) return;
 
-  /**
-   * What the shell hands the overlay to show.
-   * @typedef {{
-   *   rung: 'whisper' | 'veil' | 'pause',
-   *   phrase: string,
-   *   signal: string,
-   *   practices: { breath: string, posture: string[], walk: string, journal: string },
-   *   holdSeconds: number,
-   *   windowMinutes: number,
-   *   topRung: 'hold' | 'invite',
-   *   walk: 'veil' | 'close',
-   * }} Cue
-   */
-
-  /**
-   * What the person chose, handed back to the shell.
-   * @typedef {{ type: 'practice', practice: 'breath' | 'posture' | 'walk' | 'journal', line?: string }
-   *   | { type: 'chosen-window' }
-   *   | { type: 'keep-watching' }
-   *   | { type: 'back' }} Choice
-   */
+  // What the shell hands the overlay (a cue) and what it hands back (a
+  // choice) are defined in src/core/cue.js.
+  /** @typedef {import('../core/cue.js').Cue} Cue */
+  /** @typedef {import('../core/cue.js').Choice} Choice */
 
   const WHISPER_MS = 8000;
   const QUIET_DELAY_MS = 4000; // "Keep watching" waits this long before it can be pressed
@@ -60,6 +43,7 @@
   padding:8px 14px;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.12);
   opacity:0;transform:translateY(6px);transition:opacity 1.4s ease,transform 1.4s ease;pointer-events:none}
 .whisper.on{opacity:1;transform:none}
+.veil[hidden]{display:none}
 .veil{position:fixed;inset:0;display:grid;place-items:center;padding:20px;opacity:0;pointer-events:none;
   transition:opacity .9s ease,background-color .9s ease,backdrop-filter .9s ease;font:15px/1.55 var(--f-body);color:var(--card-ink)}
 .veil.on{opacity:1;pointer-events:auto}
@@ -121,15 +105,19 @@
     const root = host.attachShadow({ mode: 'closed' });
     root.innerHTML = `<style>${CSS}</style>
       <div class="whisper" role="status" aria-live="polite"></div>
-      <div class="veil" role="dialog" aria-modal="true" aria-label="A pause from the feed"></div>`;
+      <div class="veil" role="dialog" aria-modal="true" aria-label="A pause from the feed" hidden></div>`;
     const whisper = /** @type {HTMLElement} */ (root.querySelector('.whisper'));
     const veil = /** @type {HTMLElement} */ (root.querySelector('.veil'));
 
     /** @type {number[]} */
     let timers = [];
+    // Listeners outside the shadow root, for the card now showing.
+    let outside = new AbortController();
     let whisperTimer = 0;
     let veilOpen = false;
     let bodyWasInert = false;
+    /** @type {Element | null} */
+    let focusBefore = null;
 
     const later = (fn, ms) => {
       const id = window.setTimeout(fn, ms);
@@ -139,6 +127,8 @@
     const clearTimers = () => {
       timers.forEach(clearTimeout);
       timers = [];
+      outside.abort();
+      outside = new AbortController();
     };
     const mount = () => {
       if (!host.isConnected) document.documentElement.append(host);
@@ -176,9 +166,16 @@
       clearTimers();
       clearTimeout(whisperTimer);
       whisper.classList.remove('on');
+      if (!veilOpen) {
+        // Out of the accessibility tree while closed, so an idle dialog never
+        // hides the page from a screen reader.
+        veil.hidden = false;
+        void veil.offsetWidth; // let the fade start from transparent
+      }
       veil.className = `veil ${depth} on`;
       if (!veilOpen) {
         veilOpen = true;
+        focusBefore = document.activeElement;
         bodyWasInert = !!document.body?.inert;
         if (document.body) document.body.inert = true;
         onVeil(true);
@@ -191,10 +188,14 @@
       if (veilOpen) {
         veilOpen = false;
         if (document.body) document.body.inert = bodyWasInert;
+        if (focusBefore instanceof HTMLElement && focusBefore.isConnected) focusBefore.focus({ preventScroll: true });
+        focusBefore = null;
         onVeil(false);
       }
       later(() => {
-        if (!veilOpen) veil.replaceChildren();
+        if (veilOpen) return;
+        veil.replaceChildren();
+        veil.hidden = true;
       }, 900);
       stage('');
     }
@@ -236,7 +237,7 @@
       openVeil('v2');
       stage('veil', 'practices');
       const card = el('div', 'card');
-      card.append(el('span', 'signal', cue.signal), el('p', 'phrase', cue.phrase));
+      card.append(el('span', 'signal', cue.signalLine), el('p', 'phrase', cue.phrase));
       const grid = el('div', 'practices');
       for (const [practice, label, hint] of [
         ['breath', 'Breath hold', 'one long hold'],
@@ -301,7 +302,7 @@
       stage('pause', 'hold');
       const card = el('div', 'card');
       const phrase = fromVeil ? cue.practices.breath : cue.phrase;
-      card.append(el('span', 'signal', fromVeil ? 'one long hold' : cue.signal), el('p', 'phrase', phrase));
+      card.append(el('span', 'signal', fromVeil ? 'one long hold' : cue.signalLine), el('p', 'phrase', phrase));
 
       const ring = el('div', 'ring');
       ring.tabIndex = 0;
@@ -340,6 +341,7 @@
       const start = (e) => {
         e.preventDefault();
         if (holding || passed) return;
+        if (e.pointerId != null) ring.setPointerCapture(e.pointerId);
         holding = true;
         ring.classList.add('holding');
         last = performance.now();
@@ -359,6 +361,11 @@
       ring.addEventListener('keyup', (e) => {
         if (e.code === 'Space' || e.key === 'Enter') stop();
       });
+      // A hold only counts while the ring has it: focus moving away, the
+      // window losing focus or the page hiding all let go.
+      ring.addEventListener('blur', stop);
+      window.addEventListener('blur', stop, { signal: outside.signal });
+      document.addEventListener('visibilitychange', stop, { signal: outside.signal });
 
       // Invitation only: the choice is offered beside the ring after a moment.
       if (cue.topRung === 'invite' && !fromVeil) {
@@ -394,9 +401,9 @@
     /** Walk, or Step away: the same act of leaving the screen. @param {Cue} cue */
     function leave(cue) {
       onChoice({ type: 'practice', practice: 'walk' });
-      // With walk set to close, the shell closes the tab; until then, or if it
+      // With walkTab 'closed', the shell closes the tab; until then, or if it
       // can't, the tab waits veiled like the default.
-      endCard(cue.walk === 'close' ? 'Go well.' : 'Go. The tab will wait, veiled.', 'leave');
+      endCard(cue.walkTab === 'closed' ? 'Go well.' : 'Go. The tab will wait, veiled.', 'leave');
     }
 
     /** @param {string} message @param {'thanks' | 'leave'} kind */

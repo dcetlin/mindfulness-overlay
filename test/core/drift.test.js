@@ -58,7 +58,7 @@ test('a chosen window silences every rung until it ends', () => {
 });
 
 test('signal lines read as plain speech', () => {
-  assert.equal(signalLine('chain', 6), '6 videos in a row');
+  assert.equal(signalLine('chain', 6), '6 videos or posts in a row');
   assert.equal(signalLine('dwell', 1), '1 minute in the feed');
   assert.equal(signalLine('returns', 5), 'back 5 times this hour');
   assert.equal(signalLine('hops', 4), '4 searches, nothing settled');

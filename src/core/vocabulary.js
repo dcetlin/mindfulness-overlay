@@ -7,6 +7,7 @@
 //   practice  what the body can do instead: breath, posture, walk, journal
 //   words   the phrases each rung and practice speaks, grouped by name
 //   chosen window  minutes declared on purpose; signals stay quiet
+//   walkTab  what a walk does with the tab: leaves it veiled, or closes it
 
 /** @typedef {'chain' | 'dwell' | 'returns' | 'hops'} Signal */
 /** @typedef {'whisper' | 'veil' | 'pause'} Rung */
@@ -42,7 +43,7 @@ export const RETURNS_WINDOW_MINUTES = 60;
  *   holdSeconds: number,
  *   windowMinutes: number,
  *   topRung: 'hold' | 'invite',
- *   walk: 'veil' | 'close',
+ *   walkTab: 'veiled' | 'closed',
  *   sites: string[],
  * }} Settings
  */
@@ -53,18 +54,18 @@ export const DEFAULT_SETTINGS = Object.freeze({
   holdSeconds: 15,
   windowMinutes: 15,
   topRung: 'hold',
-  walk: 'veil',
+  walkTab: 'veiled',
   sites: Object.freeze(['youtube.com', 'x.com', 'twitter.com']),
 });
 
-/** The range each number setting may take. */
+/** The range each number setting may take. The options page's sliders read these too. */
 export const BOUNDS = Object.freeze({
-  chain: [1, 50],
-  dwell: [1, 240],
-  returns: [1, 50],
-  hops: [1, 50],
-  holdSeconds: [3, 300],
-  windowMinutes: [1, 240],
+  chain: [1, 20],
+  dwell: [1, 120],
+  returns: [1, 20],
+  hops: [1, 20],
+  holdSeconds: [3, 120],
+  windowMinutes: [1, 120],
 });
 
 /**
@@ -85,7 +86,7 @@ export function normalizeSettings(raw) {
     holdSeconds: clampNumber(r.holdSeconds, BOUNDS.holdSeconds, DEFAULT_SETTINGS.holdSeconds),
     windowMinutes: clampNumber(r.windowMinutes, BOUNDS.windowMinutes, DEFAULT_SETTINGS.windowMinutes),
     topRung: r.topRung === 'invite' ? 'invite' : 'hold',
-    walk: r.walk === 'close' ? 'close' : 'veil',
+    walkTab: r.walkTab === 'closed' ? 'closed' : 'veiled',
     sites,
   };
 }

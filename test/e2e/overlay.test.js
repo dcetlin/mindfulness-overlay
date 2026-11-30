@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startFixtureServer, launch, waitForRung, rungOf, spaGo, OVERLAY, EXTENSION_DIR } from './harness.js';
+import { startFixtureServer, launch, waitForRung, rungOf, spaGo, hasDialog, OVERLAY, EXTENSION_DIR } from './harness.js';
 
 const LIMITS = { chain: 2, dwell: 20, returns: 20, hops: 2 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -41,10 +41,12 @@ test('the chain climbs whisper, veil and pause; the held breath passes; back on 
     await spaGo(page, '/watch?v=2');
     await waitForRung(page, 'whisper');
     assert.equal(await page.evaluate((sel) => document.querySelector(sel).shadowRoot, OVERLAY), null, 'shadow root is closed');
+    assert.equal(await hasDialog(page), false, 'no idle dialog in the accessibility tree');
 
     await spaGo(page, '/watch?v=3');
     await waitForRung(page, 'veil', 'practices');
     assert.equal(await page.evaluate(() => document.body.inert), true, 'the page behind the veil is inert');
+    assert.equal(await hasDialog(page), true, 'the open veil is a dialog to assistive tech');
 
     // "Keep watching" is disabled, and out of the focus loop, for four
     // seconds; then it is the fifth stop after the four practices.
@@ -53,6 +55,8 @@ test('the chain climbs whisper, veil and pause; the held breath passes; back on 
     await page.keyboard.press('Enter');
     await page.waitForSelector(`${OVERLAY}[data-rung=""]`, { state: 'attached' });
     assert.equal(await page.evaluate(() => document.body.inert), false, 'the page is back');
+    await sleep(1000);
+    assert.equal(await hasDialog(page), false, 'the closed veil leaves the accessibility tree');
 
     await spaGo(page, '/watch?v=4');
     await waitForRung(page, 'pause', 'hold');
@@ -127,14 +131,25 @@ test('searches without settling veil on X, and a journal line is kept', async ()
 });
 
 test('invitation only offers the choice beside the ring; stepping away can close the tab', async () => {
-  const { browser, page } = await open('https://www.youtube.com/', { topRung: 'invite', walk: 'close', limits: { ...LIMITS, chain: 1 } });
+  const { browser, page } = await open('https://www.youtube.com/', { topRung: 'invite', walkTab: 'closed', limits: { ...LIMITS, chain: 1 } });
   try {
     await spaGo(page, '/watch?v=1');
     await waitForRung(page, 'whisper');
     await spaGo(page, '/watch?v=2');
     await waitForRung(page, 'pause', 'hold');
     await sleep(400); // the ring takes focus
-    await page.keyboard.press('Tab'); // Step away, offered without a hold
+
+    // Hold, then Tab to "Step away" with the key still down: the hold lets go,
+    // and releasing the key there does not press the button.
+    await page.keyboard.down('Space');
+    await sleep(500);
+    await page.keyboard.press('Tab');
+    await sleep(4000);
+    await page.keyboard.up('Space');
+    await sleep(300);
+    assert.deepEqual(await rungOf(page), { rung: 'pause', card: 'hold' }, 'a hold away from the ring does not pass');
+
+    // Step away, offered without a hold (focus is on it now).
     const closed = page.waitForEvent('close', { timeout: 5000 });
     await page.keyboard.press('Enter');
     await closed;
@@ -150,8 +165,10 @@ test('nothing runs on a site that is not watched', async () => {
     await sleep(1500);
     assert.equal(await rungOf(page), null, 'no overlay element was ever added');
     assert.equal(await browser.dwellAlarm(), false, 'no attention is being accounted');
-    const { signals = {} } = await browser.storage(['signals']);
-    assert.deepEqual(Object.keys(signals), []);
+    await page.close();
+    await sleep(500);
+    const stored = await browser.storage(null);
+    assert.deepEqual(Object.keys(stored), ['settings'], 'closing an unwatched tab writes nothing');
   } finally {
     await browser.close();
   }

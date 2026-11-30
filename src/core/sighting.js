@@ -53,15 +53,18 @@ export function toSighting(url, sites) {
 /**
  * A short fingerprint that tells one page from the next (one video from the
  * next) without keeping the page's address. Used only to ignore repeat reports
- * of the same page; held in session memory, never written to disk.
+ * of the same page; held in session memory, never written to disk. The salt
+ * is random per browser session, so a guess ("was it this video?") can't be
+ * checked against a key.
  * @param {string} url
+ * @param {string} salt
  * @returns {string}
  */
-export function pageKey(url) {
+export function pageKey(url, salt) {
   const u = parse(url);
   if (!u) return '';
   const v = u.searchParams.get('v') ?? u.searchParams.get('search_query') ?? u.searchParams.get('q') ?? '';
-  return fnv1a(u.hostname + u.pathname + '\u0000' + v);
+  return fnv1a(salt + '\u0000' + u.hostname + u.pathname + '\u0000' + v);
 }
 
 /** @param {string} url */

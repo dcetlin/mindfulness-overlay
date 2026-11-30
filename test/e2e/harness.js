@@ -127,3 +127,18 @@ export async function rungOf(page) {
 export async function spaGo(page, path) {
   await page.evaluate((p) => window.spaGo(p), path);
 }
+
+/**
+ * Whether the browser's accessibility tree holds a dialog right now. Read over
+ * CDP, because the overlay's shadow root is closed to page scripts.
+ * @param {import('playwright').Page} page
+ */
+export async function hasDialog(page) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+    return nodes.some((n) => !n.ignored && n.role?.value === 'dialog');
+  } finally {
+    await cdp.detach();
+  }
+}

@@ -1,7 +1,7 @@
 // The shell's memory: chrome.storage, under the vocabulary's names.
 //
 //   storage.local    settings, signals, rungs, chosenUntil, rotation, words, journal
-//   storage.session  tabs (where each watched tab is; cleared when the browser closes)
+//   storage.session  tabs (where each watched tab is), pageSalt (cleared when the browser closes)
 //
 // The service worker can stop between any two events, so nothing lives in a
 // variable that matters after the event that set it.
@@ -31,6 +31,18 @@ export async function loadAttention() {
 export async function saveAttention(state) {
   const { tabs, ...rest } = state;
   await Promise.all([chrome.storage.local.set(rest), chrome.storage.session.set({ tabs })]);
+}
+
+/**
+ * A random salt for page keys, made once per browser session.
+ * @returns {Promise<string>}
+ */
+export async function pageSalt() {
+  const { pageSalt: salt } = await chrome.storage.session.get('pageSalt');
+  if (typeof salt === 'string') return salt;
+  const fresh = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  await chrome.storage.session.set({ pageSalt: fresh });
+  return fresh;
 }
 
 /**

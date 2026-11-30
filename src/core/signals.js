@@ -1,7 +1,7 @@
 // Signal accounting for one watched site. Pure: each function takes a
 // record and a time and returns a new record. Counts and timestamps only.
 //
-//   chain    videos (or single posts) in a row without leaving the site
+//   chain    videos (or single posts) opened, with no rest away from the site
 //   dwell    minutes with a feed page visible and focused
 //   returns  arrivals on the site in the last hour
 //   hops     searches with no watch settling between them

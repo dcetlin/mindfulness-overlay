@@ -1,6 +1,7 @@
 // The shell's center: the service worker. It adapts browser events to the
-// core and the core's decisions back to tabs. All decisions live in
-// src/core; this file only listens, loads, saves and sends.
+// core and the core's decisions back to tabs. The decisions (what counts,
+// which rung is due, what a cue says) live in src/core; this file listens,
+// loads, saves and sends. The messages it trades are named in core/cue.js.
 //
 //   tab URL changes ─┐                        ┌─> cue to the tab
 //   page attention  ─┼─> sighting ─> core ────┤
@@ -11,10 +12,10 @@
 
 import { toSighting, pageKey } from '../core/sighting.js';
 import { onTabPage, onTabAttention, onTick, onTabClosed, onPractice, onChosenWindow, decide, anyAttending } from '../core/attention.js';
-import { signalLine } from '../core/drift.js';
-import { mergeWords, pickLine } from '../core/words.js';
+import { cueFor } from '../core/cue.js';
+import { mergeWords } from '../core/words.js';
 import { PRACTICES } from '../core/vocabulary.js';
-import { loadSettings, loadAttention, saveAttention, serially } from './store.js';
+import { loadSettings, loadAttention, saveAttention, pageSalt, serially } from './store.js';
 import { readWordsSources } from './words.js';
 import { registerSites } from './sites.js';
 
@@ -73,8 +74,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 /** A watched tab changed page (including YouTube's and X's in-page navigation). */
 async function seePage(tabId, url) {
   const settings = await loadSettings();
+  const sighting = toSighting(url, settings.sites);
+  const key = sighting ? pageKey(url, await pageSalt()) : '';
   await update((state) => {
-    const r = onTabPage(state, tabId, toSighting(url, settings.sites), pageKey(url), Date.now());
+    const r = onTabPage(state, tabId, sighting, key, Date.now());
     return { state: r.state, due: r.site ? [[tabId, r.site]] : [] };
   }, settings);
 }
@@ -82,10 +85,12 @@ async function seePage(tabId, url) {
 /** The page script reports this tab gained or lost attention. */
 async function attend(tabId, url, attending) {
   const settings = await loadSettings();
+  const sighting = toSighting(url, settings.sites);
+  const key = sighting ? pageKey(url, await pageSalt()) : '';
   await update((state) => {
     const now = Date.now();
     // The page's own report also tells us where it is, in case it beat the tab event.
-    const paged = onTabPage(state, tabId, toSighting(url, settings.sites), pageKey(url), now);
+    const paged = onTabPage(state, tabId, sighting, key, now);
     const r = onTabAttention(paged.state, tabId, attending, now);
     const site = r.site ?? paged.site;
     return { state: r.state, due: site ? [[tabId, site]] : [] };
@@ -108,7 +113,7 @@ async function practice(message, tabId) {
   if (message.practice === 'journal') await keepJournalLine(message.line);
   if (message.practice === 'walk' && tabId != null) {
     const settings = await loadSettings();
-    if (settings.walk === 'close') await chrome.tabs.remove(tabId).catch(() => {});
+    if (settings.walkTab === 'closed') await chrome.tabs.remove(tabId).catch(() => {});
   }
 }
 
@@ -133,12 +138,16 @@ async function chooseWindow(minutes) {
 /**
  * Load attention state, apply one change, decide any rungs now due, save,
  * and keep the dwell alarm running only while something has attention.
+ * A change that leaves the state as it was (a tab that was never watched
+ * closing, say) writes nothing.
  * @param {(state: AttentionState) => { state: AttentionState, due?: Array<[number, string]> }} change
  * @param {Settings} [known]
  */
 async function update(change, known) {
   const now = Date.now();
-  let { state, due = [] } = change(await loadAttention());
+  const before = await loadAttention();
+  let { state, due = [] } = change(before);
+  if (state === before && !due.length) return;
   /** @type {Array<[number, Rung, Signal, number]>} */
   const cues = [];
   if (due.length) {
@@ -159,26 +168,12 @@ async function update(change, known) {
 /** @param {number} tabId @param {Rung} rung @param {Signal} signal @param {number} value @param {Settings} settings */
 async function sendCue(tabId, rung, signal, value, settings) {
   const words = mergeWords(await readWordsSources()).words;
-  const { rotation = {} } = await chrome.storage.local.get('rotation');
-  const pick = (group) => {
-    const p = pickLine(words[group], rotation[group]);
-    rotation[group] = p.index;
-    return p.line;
-  };
-  const cue = {
-    rung,
-    phrase: pick(rung),
-    signal: signalLine(signal, value),
-    practices: rung === 'whisper'
-      ? { breath: '', posture: [], walk: '', journal: '' }
-      : { breath: pick('breath'), posture: words.posture ?? [], walk: pick('walk'), journal: pick('journal') },
-    holdSeconds: settings.holdSeconds,
-    windowMinutes: settings.windowMinutes,
-    topRung: settings.topRung,
-    walk: settings.walk,
-  };
+  const { rotation: last = {} } = await chrome.storage.local.get('rotation');
+  const { cue, rotation } = cueFor({ rung, signal, value, words, rotation: last, settings });
   await chrome.storage.local.set({ rotation });
-  await chrome.tabs.sendMessage(tabId, { type: 'rung', cue }).catch(() => {});
+  /** @type {import('../core/cue.js').Message} */
+  const message = { type: 'cue', cue };
+  await chrome.tabs.sendMessage(tabId, message).catch(() => {});
 }
 
 /** @param {boolean} on */

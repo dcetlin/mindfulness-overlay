@@ -1,7 +1,7 @@
 // The options page: settings, watched sites, words and the journal. Every
 // setting saves as it changes; sites and words save on their buttons.
 
-import { normalizeSettings, normalizeSites, DEFAULT_SETTINGS } from '../core/vocabulary.js';
+import { normalizeSettings, normalizeSites, DEFAULT_SETTINGS, BOUNDS } from '../core/vocabulary.js';
 import { originFor } from '../core/sighting.js';
 import { mergeWords, formatWords, GROUPS } from '../core/words.js';
 import { readWordsSources } from '../shell/words.js';
@@ -44,10 +44,20 @@ function showOutput(name, value) {
   if (out) out.textContent = `${value}${out.getAttribute('data-unit') ? ' ' + out.getAttribute('data-unit') : ''}`;
 }
 
+// One change at a time, so two quick changes can't each load the old
+// settings and overwrite the other.
+let saving = Promise.resolve();
+
 async function initSettings() {
   const settings = await load();
   for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name]'))) {
     const value = getPath(settings, input.name);
+    if (input.type === 'range') {
+      // One set of bounds, shared with the core's validation.
+      const [min, max] = BOUNDS[/** @type {keyof typeof BOUNDS} */ (input.name.replace('limits.', ''))];
+      input.min = String(min);
+      input.max = String(max);
+    }
     if (input.type === 'radio') input.checked = input.value === value;
     else {
       input.value = String(value);
@@ -56,10 +66,13 @@ async function initSettings() {
     input.addEventListener('input', () => {
       if (input.type === 'range') showOutput(input.name, input.value);
     });
-    input.addEventListener('change', async () => {
-      const current = await load();
-      setPath(current, input.name, input.type === 'range' ? Number(input.value) : input.value);
-      await save(current);
+    input.addEventListener('change', () => {
+      const value = input.type === 'range' ? Number(input.value) : input.value;
+      saving = saving.then(async () => {
+        const current = await load();
+        setPath(current, input.name, value);
+        await save(current);
+      });
     });
   }
   /** @type {HTMLTextAreaElement} */ ($('#sites')).value = settings.sites.join('\n');

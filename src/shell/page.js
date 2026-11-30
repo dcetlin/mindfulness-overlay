@@ -2,7 +2,7 @@
 //
 // It tells the background whether this tab has attention (visible and
 // focused), shows the cues the background sends, and hands back what the
-// person chose. It reads nothing from the page: no titles, text or keys.
+// person chose. The messages are named in src/core/cue.js. It reads nothing from the page: no titles, text or keys.
 // Video elements are only paused under a veil and resumed if you go back.
 
 (() => {
@@ -49,21 +49,24 @@
     }
   }
 
+  /** @type {boolean | null} */
   let attending = null;
-  function report() {
-    const now = document.visibilityState === 'visible' && document.hasFocus();
+  /** @param {boolean} [leaving]  the page is going away: attention ends */
+  function report(leaving = false) {
+    const now = !leaving && document.visibilityState === 'visible' && document.hasFocus();
     if (now === attending) return;
     attending = now;
     send({ type: 'attention', attending: now });
   }
 
-  document.addEventListener('visibilitychange', report);
-  window.addEventListener('focus', report);
-  window.addEventListener('blur', report);
-  window.addEventListener('pageshow', report);
+  document.addEventListener('visibilitychange', () => report());
+  window.addEventListener('focus', () => report());
+  window.addEventListener('blur', () => report());
+  window.addEventListener('pageshow', () => report());
+  window.addEventListener('pagehide', () => report(true));
   report();
 
-  chrome.runtime.onMessage.addListener((message) => {
-    if (message?.type === 'rung') overlay.show(message.cue);
+  chrome.runtime.onMessage.addListener((/** @type {import('../core/cue.js').Message} */ message) => {
+    if (message?.type === 'cue') overlay.show(message.cue);
   });
 })();

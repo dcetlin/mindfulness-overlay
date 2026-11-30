@@ -80,7 +80,7 @@ export function inChosenWindow(chosenUntil, now) {
 export function signalLine(signal, value) {
   switch (signal) {
     case 'chain':
-      return `${value} ${value === 1 ? 'video' : 'videos'} in a row`;
+      return `${value} ${value === 1 ? 'video or post' : 'videos or posts'} in a row`;
     case 'dwell':
       return `${value} ${value === 1 ? 'minute' : 'minutes'} in the feed`;
     case 'returns':

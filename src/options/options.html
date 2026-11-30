@@ -20,19 +20,19 @@
     <div class="grid2">
       <label class="tune">Chain <output data-for="limits.chain"></output>
         <small>videos (or single posts) in a row</small>
-        <input type="range" name="limits.chain" min="1" max="20">
+        <input type="range" name="limits.chain">
       </label>
       <label class="tune">Dwell <output data-for="limits.dwell" data-unit="min"></output>
         <small>minutes in a feed</small>
-        <input type="range" name="limits.dwell" min="5" max="90" step="5">
+        <input type="range" name="limits.dwell">
       </label>
       <label class="tune">Returns <output data-for="limits.returns"></output>
-        <small>visits in an hour</small>
-        <input type="range" name="limits.returns" min="2" max="20">
+        <small>arrivals in an hour, after 2+ minutes away</small>
+        <input type="range" name="limits.returns">
       </label>
       <label class="tune">Hops <output data-for="limits.hops"></output>
         <small>searches with nothing settling</small>
-        <input type="range" name="limits.hops" min="2" max="20">
+        <input type="range" name="limits.hops">
       </label>
     </div>
   </section>
@@ -42,26 +42,26 @@
     <div class="grid2">
       <label class="tune">Breath hold <output data-for="holdSeconds" data-unit="sec"></output>
         <small>how long to press and hold</small>
-        <input type="range" name="holdSeconds" min="5" max="120" step="5">
+        <input type="range" name="holdSeconds">
       </label>
       <label class="tune">Chosen window <output data-for="windowMinutes" data-unit="min"></output>
         <small>quiet minutes when you go back on purpose</small>
-        <input type="range" name="windowMinutes" min="5" max="90" step="5">
+        <input type="range" name="windowMinutes">
       </label>
     </div>
     <div class="grid2">
       <fieldset>
         <legend>Top rung</legend>
         <label class="choice"><input type="radio" name="topRung" value="hold"> Held breath
-          <small>the page returns after one held breath</small></label>
+          <small>one held breath, then the choice: step away or back on purpose</small></label>
         <label class="choice"><input type="radio" name="topRung" value="invite"> Invitation only
           <small>the choice is offered beside the ring</small></label>
       </fieldset>
       <fieldset>
         <legend>Walk</legend>
-        <label class="choice"><input type="radio" name="walk" value="veil"> Leave the tab veiled
+        <label class="choice"><input type="radio" name="walkTab" value="veiled"> Leave the tab veiled
           <small>it waits for you, under the veil</small></label>
-        <label class="choice"><input type="radio" name="walk" value="close"> Close the tab
+        <label class="choice"><input type="radio" name="walkTab" value="closed"> Close the tab
           <small>also when you step away after a pause</small></label>
       </fieldset>
     </div>
@@ -76,7 +76,7 @@
 
   <section class="box" aria-labelledby="h-words">
     <h2 id="h-words">Your words</h2>
-    <p class="hint">One phrase per line, under <code># whisper</code>, <code># veil</code>, <code># pause</code>, <code># breath</code>, <code># posture</code>, <code># walk</code> and <code># journal</code>. No line repeats twice running. Each group comes from the first place that has it: what you save here, then <code>words.local.txt</code> in the extension's folder, then the placeholders.</p>
+    <p class="hint">One phrase per line, under <code># whisper</code>, <code># veil</code>, <code># pause</code>, <code># breath</code>, <code># posture</code>, <code># walk</code> and <code># journal</code>. No line repeats twice running. Each group comes from the first place that has it: what you save here, then <code>words.local.txt</code> in the extension's folder, then the placeholders. Saving here keeps every group as shown; <em>Forget my edits</em> to follow the files again.</p>
     <div class="sources" id="sources" aria-label="Where each group comes from"></div>
     <textarea class="words" id="words" spellcheck="false" aria-labelledby="h-words"></textarea>
     <div class="row">
@@ -99,9 +99,9 @@
   <section class="box" aria-labelledby="h-kept">
     <h2 id="h-kept">What is kept</h2>
     <ul class="plain">
-      <li>Per watched site: four counts and the times of your visits in the last hour.</li>
-      <li>Your settings, your words, and the journal lines you write.</li>
-      <li>Never page titles, page text, keystrokes or addresses. Nothing leaves this browser.</li>
+      <li>Per watched site: three counts, the times you arrived in the last hour, and when you were last there.</li>
+      <li>Your settings, your words, and the journal lines you choose to write.</li>
+      <li>Never page titles, page text, addresses or anything you type on a page. Nothing leaves this browser.</li>
     </ul>
   </section>
 </main>
