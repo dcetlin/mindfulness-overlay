@@ -9,6 +9,8 @@
 //   words   the phrases each rung, practice and moment speaks, grouped by name
 //   rest    minutes away from a site, after which its run starts over
 //   chosen window  minutes declared on purpose; signals stay quiet
+//   afterwards  what the page does once a practice is done: back, choose, veiled, close
+//   kept    Keep watchings in this run, per site; each makes the next one dearer
 //
 // What a person can tune lives in settings.js.
 
@@ -16,6 +18,7 @@
 /** @typedef {'whisper' | 'veil' | 'pause'} Rung */
 /** @typedef {'breath' | 'posture' | 'walk' | 'journal'} Practice */
 /** @typedef {'choose' | 'thanks' | 'leave'} Moment */
+/** @typedef {'back' | 'choose' | 'veiled' | 'close'} Afterwards */
 
 /** @type {readonly Signal[]} */
 export const SIGNALS = Object.freeze(['chain', 'dwell', 'returns', 'hops']);
@@ -33,6 +36,23 @@ export const PRACTICES = Object.freeze(['breath', 'posture', 'walk', 'journal'])
  * @type {readonly Moment[]}
  */
 export const MOMENTS = Object.freeze(['choose', 'thanks', 'leave']);
+
+/**
+ * What the page does once a practice is done. Every practice starts the
+ * signals over, whatever comes after.
+ *   back    a thank-you, then the page
+ *   choose  Step away, or Back on purpose (quiet for the chosen window)
+ *   veiled  the page waits under the cover until "I'm back"
+ *   close   the tab closes
+ * @type {readonly Afterwards[]}
+ */
+export const AFTERWARDS = Object.freeze(['back', 'choose', 'veiled', 'close']);
+
+/**
+ * Keep watching waits this many seconds, times one more than the Keep
+ * watchings already in this run: 4, 8, 12… A rest or a practice resets it.
+ */
+export const KEEP_WAIT_SECONDS = 4;
 
 /** Drift at which each rung arrives: at the limit, half again past it, double. */
 export const RUNG_AT = Object.freeze({ whisper: 1, veil: 1.5, pause: 2 });

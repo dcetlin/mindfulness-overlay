@@ -43,35 +43,37 @@ flowchart TD
   R -.->|show| X["sendCue → cueFor (pickLine, signalLine)"]
   X -->|"MESSAGE.cue"| Y["page.js → overlay show"]
   Y --> Z1["showWhisper"]
-  Y --> Z2["showVeil → takePractice"]
-  Y --> Z3["showPause → holdRing → showChoice"]
-  Z2 -->|"choice: practice"| Q["page.js send"]
+  Y --> Z2["showVeil (featured + three, keepWatching) → takePractice → afterwards"]
+  Y --> Z3["showPause → holdRing → afterwards (showChoice …)"]
+  Z2 -->|"choice: practice / keep-watching"| Q["page.js send"]
   Z3 -->|"choice: practice / chosen-window"| Q
-  Q -->|"MESSAGE.practice"| PR["practice → update(onPractice) → afterPractice"]
+  Q -->|"MESSAGE.practice"| PR["practice → update(onPractice) → afterPractice; afterwards close → the tab goes"]
   Q -->|"MESSAGE.chosenWindow"| CW["chooseWindow → update(onChosenWindow) → onPractice"]
+  Q -->|"MESSAGE.keepWatching"| KW["keepWatching → update(onKeepWatching) → kept + 1; tally"]
 ```
 
 | Arrow | Proof |
 |---|---|
-| tabs.onUpdated → seePage | `src/shell/background.js:52–53` |
-| page.js report → attend | `src/shell/page.js:63`, `src/shell/background.js:67–68` |
-| alarm → tick | `src/shell/background.js:60–61` |
-| tabs.onRemoved → update(onTabClosed) | `src/shell/background.js:56–57` |
-| seePage and attend → toSighting, pageKey | `src/shell/background.js:92–93, 103–104` |
-| seePage, attend, tick → update | `src/shell/background.js:94, 105, 117` |
-| update → change | `src/shell/background.js:171–174` |
-| change → onTabPage, onTabAttention, onTick | `src/shell/background.js:95, 107–108, 118` |
-| → countOutsideWindow, directly or through settle | `src/core/state.js:102, 120` (directly); `:98, 125, 143, 157` (settle) → `:247` |
-| countOutsideWindow → onPage, onArrive, onStay | `src/core/state.js:102, 120, 248` (the change each passes), `:226–230` (where it is applied) |
-| update → limitsFor → rungDue | `src/shell/background.js:182`; `src/core/settings.js:72–74` |
-| rungDue → signalValues → driftOf → nextRung → rungFor | `src/core/state.js:201–204`; `src/core/drift.js:55` |
-| show → sendCue → cueFor | `src/shell/background.js:184, 190, 197`; `src/core/cue.js:97, 116` |
-| MESSAGE.cue → page.js → overlay show | `src/shell/background.js:200–201`; `src/shell/page.js:74` |
-| show → the three rungs | `src/overlay/overlay.js:59, 63, 64` |
-| showVeil → takePractice; showPause → holdRing → showChoice | `src/overlay/overlay.js:234, 293–295` |
-| choice → page.js send | `src/overlay/overlay.js:270, 294, 465, 477`; `src/shell/page.js:25` |
-| MESSAGE.practice → practice → onPractice → afterPractice | `src/shell/background.js:70–71, 128`; `src/core/state.js:170` |
-| MESSAGE.chosenWindow → chooseWindow → onChosenWindow → onPractice | `src/shell/background.js:73–74, 147`; `src/core/state.js:184` |
+| tabs.onUpdated → seePage | `src/shell/background.js:54–55` |
+| page.js report → attend | `src/shell/page.js:63`, `src/shell/background.js:69–70` |
+| alarm → tick | `src/shell/background.js:62–63` |
+| tabs.onRemoved → update(onTabClosed) | `src/shell/background.js:58–59` |
+| seePage and attend → toSighting, pageKey | `src/shell/background.js:97–98, 108–109` |
+| seePage, attend, tick → update | `src/shell/background.js:99, 110, 122` |
+| update → change | `src/shell/background.js:185–188` |
+| change → onTabPage, onTabAttention, onTick | `src/shell/background.js:100, 112–113, 123` |
+| → countOutsideWindow, directly or through settle | `src/core/state.js:102, 120` (directly); `:98, 125, 143, 157` (settle) → `:261` |
+| countOutsideWindow → onPage, onArrive, onStay | `src/core/state.js:102, 120, 262` (the change each passes), `:240–244` (where it is applied) |
+| update → limitsFor → rungDue | `src/shell/background.js:196`; `src/core/settings.js:74–76` |
+| rungDue → signalValues → driftOf → nextRung → rungFor | `src/core/state.js:215–218`; `src/core/drift.js:55` |
+| show → sendCue → cueFor | `src/shell/background.js:198, 204, 215`; `src/core/cue.js:122, 149` |
+| MESSAGE.cue → page.js → overlay show | `src/shell/background.js:218–219`; `src/shell/page.js:74` |
+| show → the three rungs | `src/overlay/overlay.js:60, 64, 65` |
+| showVeil → takePractice; showPause → holdRing → afterwards → showChoice | `src/overlay/overlay.js:269, 276, 357–359, 554` |
+| choice → page.js send | `src/overlay/overlay.js:294, 334, 358, 537, 570`; `src/shell/page.js:25` |
+| MESSAGE.practice → practice → onPractice → afterPractice | `src/shell/background.js:72–73, 133`; `src/core/state.js:170` |
+| MESSAGE.keepWatching → keepWatching → onKeepWatching → kept + 1, tallyKeepWatching | `src/shell/background.js:75–76, 143–147`; `src/core/state.js:183`; `src/core/signals.js:168` |
+| MESSAGE.chosenWindow → chooseWindow → onChosenWindow → onPractice | `src/shell/background.js:78–79, 161`; `src/core/state.js:198` |
 
 ## Levels of scale, as nested centers
 
@@ -112,21 +114,21 @@ flowchart LR
 
 | Property | How the code holds it | Evidence |
 |---|---|---|
-| Levels of scale | manifest → three folders named for what they may touch → modules → sections within a module → pure `(state, …, now)` functions. The overlay has its own middle level: a stage, then one group per rung. | `test/layers.test.js:1–6`; `src/overlay/overlay.js:74, 210, 224, 278, 473`; `src/core/signals.js:78–111` |
+| Levels of scale | manifest → three folders named for what they may touch → modules → sections within a module → pure `(state, …, now)` functions. The overlay has its own middle level: a stage, then one group per rung. | `test/layers.test.js:1–6`; `src/overlay/overlay.js:75, 240, 254, 342, 545`; `src/core/signals.js:82–115` |
 | Strong centers | `vocabulary.js` is the glossary everything names itself from; `background.js` is the shell's center; `CoreState` names what the core holds. | `src/core/vocabulary.js:1–11`; `src/shell/background.js:1–4`; `src/core/state.js:3` |
-| Thick boundaries | Inbound: the URL stops at the sighting. Outbound: every message type is a `MESSAGE` name, and choices that cross are separate from dismissals that stay in the page. Storage: one module. Look: a closed shadow root. | `src/core/sighting.js:90–95`; `src/core/cue.js:34–40, 73–78`; `test/core/gate.test.js`; `src/shell/store.js:1–2`; `src/overlay/overlay.js:82` |
-| Alternating repetition | The same event shape at each scale, each with its own difference: `onPage` / `onArrive` / `onStay` in signals; `onTabPage` / `onTabAttention` / `onTick` / `onTabClosed` in state. | `src/core/signals.js:78, 92, 108`; `src/core/state.js:93, 115, 138, 155` |
-| Positive space | What sits between modules is shaped: `Cue`, `Offer`, `Choice`, `Dismissal`, `Message`; storage keys behind named accessors. | `src/core/cue.js:55–84`; `src/shell/store.js:24–138` |
-| Good shape | A record in, a record out; `cueFor` takes one object; the overlay's rungs each take `(stage, cue)`. | `src/core/cue.js:94`; `src/overlay/overlay.js:213, 227, 286` |
-| Local symmetries | `afterRest` / `afterPractice`; `loadX` / `saveX` in the store; `showWhisper` / `showVeil` / `showPause`. | `src/core/signals.js:61, 141`; `src/shell/store.js:27–67`; `src/overlay/overlay.js:213, 227, 286` |
-| Deep interlock | Words groups are the rungs, practices and moments (`GROUPS`); the veil shows the cue's offers; step away is a walk; a passed pause is a breath practice. | `src/core/words.js:20`; `src/overlay/overlay.js:233, 476–477, 294` |
+| Thick boundaries | Inbound: the URL stops at the sighting. Outbound: every message type is a `MESSAGE` name, and choices that cross are separate from dismissals that stay in the page. Storage: one module. Look: a closed shadow root. | `src/core/sighting.js:90–95`; `src/core/cue.js:39–46, 94–100`; `test/core/gate.test.js`; `src/shell/store.js:1–2`; `src/overlay/overlay.js:83` |
+| Alternating repetition | The same event shape at each scale, each with its own difference: `onPage` / `onArrive` / `onStay` in signals; `onTabPage` / `onTabAttention` / `onTick` / `onTabClosed` in state. | `src/core/signals.js:82, 96, 112`; `src/core/state.js:93, 115, 138, 155` |
+| Positive space | What sits between modules is shaped: `Cue`, `Offer`, `Choice`, `Dismissal`, `Message`; storage keys behind named accessors. | `src/core/cue.js:70–106`; `src/shell/store.js:24–138` |
+| Good shape | A record in, a record out; `cueFor` takes one object; the overlay's rungs each take `(stage, cue)`. | `src/core/cue.js:119`; `src/overlay/overlay.js:243, 262, 350` |
+| Local symmetries | `afterRest` / `afterPractice`; `loadX` / `saveX` in the store; `showWhisper` / `showVeil` / `showPause`. | `src/core/signals.js:65, 145`; `src/shell/store.js:27–67`; `src/overlay/overlay.js:243, 262, 350` |
+| Deep interlock | Words groups are the rungs, practices and moments (`GROUPS`); the veil shows the cue's offers, featuring one by the words' own rotation; step away is a walk; a passed pause is a breath practice; every practice ends in its afterwards, and walk's old setting became one case of it. | `src/core/words.js:20`; `src/overlay/overlay.js:274, 565–570, 358` |
 | Contrast | The core has no `chrome.*` and no DOM; the overlay has the DOM and no `chrome.*`; the shell is all `chrome.*`. | `test/layers.test.js:18–31` |
-| Gradients | Rungs at 1× / 1.5× / 2×; the cover's `dim` → `dark`; the cost of passing grows: nothing → a few seconds → a breath. | `src/core/vocabulary.js:38`; `src/overlay/overlay.css` (`.cover.dim`, `.cover.dark`) |
-| Roughness | `kindOf`'s path heuristics; a pause may replace an unanswered veil; `topRung: 'invite'`. | `src/core/sighting.js:78–82`; `src/overlay/overlay.js:60–62`; `src/core/settings.js:28` |
-| Echoes | `==` equations across vocabulary, sighting, settings, state, cue, store and overlay; the README's rung costs match the code. | `src/core/cue.js:3–12`; `src/core/state.js:3`; `src/overlay/overlay.js:8–10` |
+| Gradients | Rungs at 1× / 1.5× / 2×; the cover's `dim` → `dark`; the cost of passing grows: nothing → a few seconds → a breath. | `src/core/vocabulary.js:58`; `src/overlay/overlay.css` (`.cover.dim`, `.cover.dark`) |
+| Roughness | `kindOf`'s path heuristics; a pause may replace an unanswered veil; `topRung: 'invite'`. | `src/core/sighting.js:78–82`; `src/overlay/overlay.js:61–63`; `src/core/settings.js:30` |
+| Echoes | `==` equations across vocabulary, sighting, settings, state, cue, store and overlay; the README's rung costs match the code. | `src/core/cue.js:3–15`; `src/core/state.js:3`; `src/overlay/overlay.js:8–10` |
 | The void | Core files of 50–234 lines, most under 140; section rules in background, store and overlay; the overlay's CSS in its own file. | `src/overlay/overlay.css`; `src/shell/store.js:24` |
-| Simplicity and inner calm | No build step. One path through `update()`: load → change → find rungs due → tally the day → save the signals and the tally in one `storage.local` write → keep the alarm. | `src/shell/background.js:171–192` |
-| Not-separateness | The overlay speaks only words from the words system (its own lines are the moments `choose`, `thanks`, `leave`); nothing dead-ends (the old `'back'` choice is gone). Practice labels and hints are fixed text, named once. | `src/core/vocabulary.js:35`; `src/overlay/overlay.js:271, 455, 480`; `src/core/cue.js:47–52` |
+| Simplicity and inner calm | No build step. One path through `update()`: load → change → find rungs due → tally the day → save the signals and the tally in one `storage.local` write → keep the alarm. | `src/shell/background.js:185–206` |
+| Not-separateness | The overlay speaks only words from the words system (its own lines are the moments `choose`, `thanks`, `leave`); nothing dead-ends (the old `'back'` choice is gone). Practice labels and hints are fixed text, named once. | `src/core/vocabulary.js:38`; `src/overlay/overlay.js:555, 526, 580`; `src/core/cue.js:54–67` |
 
 ## Names, as equations
 
@@ -157,3 +159,12 @@ New in v1.2:
 - `alias == another hostname for a site; never a site of its own` (`ALIASES`: twitter.com → x.com). `siteOf` and `normalizeSites` fold it in at the inbound gate; anything stored under an alias is dropped on read
 - `a site's limits == its defaults + your own for that site` (`limitsFor`), where `its defaults == what ships: DEFAULT_LIMITS, with the site's SITE_LIMITS row over them` (`defaultLimitsFor`) and `siteLimits == your own, per site and signal`. Nothing for every site is stored or tuned; v1's one set of limits becomes each watched site's own where it differs from what ships, except on a site with a shipped row (x.com), and its key is dropped (`settleSettings`, on install and update)
 - `default == what ships`, `own == yours`: what each Limits slider says its value is; `Use defaults == clear the site's own`, so it always restores what ships
+
+New in v1.3:
+
+- `featured == the practice the veil offers first, with its icon, its words and a one-line action`; it rotates by `pickLine`, the words' own never-twice-running rule, under the rotation key `featured practice`, and only on a veil
+- `kept == Keep watchings in this run, per site` (in `SiteSignals`, beside `runStart`); a rest, a practice or a chosen window (which starts with a practice's reset) resets it, and it never resets a signal. `keepWaitSeconds(kept) == KEEP_WAIT_SECONDS (4) × (1 + kept)`
+- `keep-watching` is now a choice too: it crosses to the shell (one more in the run, and the day's `keptWatching`) as well as staying in the page as a dismissal
+- `afterwards == what the page does once a practice is done: back, choose, veiled or close`, per practice (`settings.afterwards`); it generalises `walkTab`, whose `closed` becomes walk → close. `Step away == leaving, as a walk`: close if walk's afterwards is close, otherwise veiled
+- `ICONS`: the four practices as thin line drawings, inline SVG in the overlay, stroked in the accent colour
+- the cover's key guard: while the cover is up, the page's listeners on its document hear no key but Tab, Escape and chords (#9); propagation stops at the window's capture phase, the key's own action doesn't

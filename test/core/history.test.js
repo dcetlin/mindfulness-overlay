@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  dayOf, lastDays, emptyTally, readHistory, tallyUpdate, tallyPractice, tallyWindow, tallyOf, KEEP_DAYS,
+  dayOf, lastDays, emptyTally, readHistory, tallyUpdate, tallyPractice, tallyWindow, tallyKeepWatching, tallyOf, KEEP_DAYS,
 } from '../../src/core/history.js';
 import { MAX_SPAN_MINUTES } from '../../src/core/vocabulary.js';
-import { emptyState, onTabPage, onTabAttention, onTick, onTabClosed, onChosenWindow } from '../../src/core/state.js';
+import { emptyState, onTabPage, onTabAttention, onTick, onTabClosed, onChosenWindow, onKeepWatching } from '../../src/core/state.js';
 
 const MIN = 60_000;
 // Local times, so the day boundaries hold in any time zone.
@@ -131,4 +131,15 @@ test('readHistory keeps what it can and drops junk', () => {
   assert.equal(h['2026-11-05'].toolbarWindows, 2);
   assert.deepEqual(readHistory('junk'), {});
   assert.deepEqual(Object.keys(readHistory({ '2026-11-05': { sites: { 'twitter.com': { ms: 1 }, 'x.com': { ms: 2 } } } })['2026-11-05'].sites), ['x.com'], 'twitter.com days, from before it counted as x.com, are dropped');
+});
+
+test('kept watching is tallied beside the practices: a mirror, no streaks', () => {
+  let h = tallyKeepWatching({}, 'youtube.com', at(5, 10));
+  h = tallyKeepWatching(h, 'youtube.com', at(5, 11));
+  assert.equal(tallyOf(h, '2026-11-05', 'youtube.com').keptWatching, 2);
+  assert.equal(tallyOf(h, '2026-11-05', 'x.com').keptWatching, 0);
+  assert.equal(readHistory(h)['2026-11-05'].sites['youtube.com'].keptWatching, 2);
+  assert.equal(readHistory({ '2026-11-05': { sites: { 'x.com': { ms: 1 } } } })['2026-11-05'].sites['x.com'].keptWatching, 0, 'older tallies read as none');
+  const s = onKeepWatching(emptyState(), 'x.com', at(5, 10));
+  assert.equal(s.signals['x.com'].kept, 1, 'the core state keeps the run\'s count per site');
 });

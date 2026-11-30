@@ -91,6 +91,7 @@ function describe(t) {
   parts.push(rungs.length ? rungs.join(', ') : 'no rungs');
   const practices = PRACTICES.filter((p) => t.practices[p]).map((p) => `${p} ${t.practices[p]}`);
   parts.push(practices.length ? practices.join(', ') : 'no practices');
+  parts.push(`kept watching ${t.keptWatching}`);
   parts.push(t.chosenWindows === 1 ? '1 chosen window' : `${t.chosenWindows} chosen windows`);
   parts.push(`peaks: ${SIGNALS.map((s) => `${s} ${t.peaks[s]}`).join(', ')}`);
   return parts.join(' · ');

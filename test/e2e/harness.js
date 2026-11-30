@@ -129,6 +129,23 @@ export async function rungOf(page) {
   }, OVERLAY);
 }
 
+const PRACTICES = ['breath', 'posture', 'walk', 'journal'];
+
+/**
+ * On the veil, with focus on the featured practice (where it lands), take a
+ * practice by keyboard: the featured one, or one of the three beside it,
+ * which follow in the practices' order.
+ * @param {import('playwright').Page} page
+ * @param {string} practice
+ */
+export async function takeFromVeil(page, practice) {
+  const featured = await page.evaluate((sel) => document.querySelector(sel)?.getAttribute('data-featured'), OVERLAY);
+  const others = PRACTICES.filter((p) => p !== featured);
+  const tabs = practice === featured ? 0 : others.indexOf(practice) + 1;
+  for (let i = 0; i < tabs; i++) await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+}
+
 /** @param {import('playwright').Page} page @param {string} path */
 export async function spaGo(page, path) {
   await page.evaluate((p) => window.spaGo(p), path);

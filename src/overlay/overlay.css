@@ -5,6 +5,9 @@
    .whisper        the line at the corner
    .cover          the full-screen layer: .dim under a veil, .dark under a pause
    .card           what sits on the cover
+   .feature        the veil's featured practice; .others, the three beside it
+   .icon           a practice's line drawing, in the accent colour
+   .keep           Keep watching, and how long it waits
    .waiting        a quiet button that can be pressed only after a wait
    .ring           the breath hold */
 :host{
@@ -39,11 +42,24 @@
 .phrase{margin:0;font:24px/1.3 var(--f-voice);text-wrap:balance}
 .signal{font:11px/1.4 var(--f-mono);color:var(--muted);letter-spacing:.02em}
 .dark .signal{color:var(--deep-muted)}
-.practices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.practices button{font:500 14px/1.3 var(--f-body);text-align:left;padding:10px 12px;border-radius:8px;border:1px solid var(--line);
-  background:var(--surface);color:var(--ink);cursor:pointer}
-.practices button:hover,.practices button:focus-visible{border-color:var(--breath);outline:none}
-.practices small{display:block;font-weight:400;color:var(--muted);font-size:12px;margin-top:2px}
+.icon{display:inline-grid;color:var(--breath)}
+.icon svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.feature{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:start;text-align:left;width:100%;
+  background:transparent;border:1px solid var(--breath);border-radius:12px;padding:16px;color:var(--card-ink);cursor:pointer;font:inherit}
+.feature:hover,.feature:focus-visible{background:color-mix(in srgb,var(--breath) 9%,transparent);outline:none}
+.feature:focus-visible{box-shadow:0 0 0 2px var(--breath)}
+.feature .icon svg{width:44px;height:44px;stroke-width:1.15}
+.feature-text{display:grid;gap:4px}
+.feature .label{font:600 15px var(--f-body)}
+.feature .words{font:17px/1.4 var(--f-voice)}
+.feature .action{font:12px var(--f-mono);color:var(--breath);margin-top:4px}
+.others{display:flex;gap:8px}
+.others button{flex:1;display:grid;justify-items:center;gap:4px;background:transparent;border:1px solid var(--line);border-radius:10px;
+  padding:10px 4px;color:var(--muted);cursor:pointer;font:12px var(--f-body)}
+.others button:hover,.others button:focus-visible{border-color:var(--breath);color:var(--card-ink);outline:none}
+.keep{display:flex;align-items:baseline;gap:10px}
+.tick{font:11px var(--f-mono);color:var(--muted)}
+.detail .icon svg{width:44px;height:44px;stroke-width:1.15}
 .waiting{background:none;border:none;color:var(--muted);font:13px var(--f-body);cursor:pointer;padding:4px;justify-self:start;
   opacity:0;transition:opacity 1s ease;text-decoration:underline;text-underline-offset:3px}
 .waiting.ready{opacity:1}
@@ -78,3 +94,5 @@
 .choices.ready{opacity:1}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+.keep .waiting{opacity:.45}
+.keep .waiting.ready{opacity:1}

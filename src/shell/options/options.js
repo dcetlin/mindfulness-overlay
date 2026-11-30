@@ -49,7 +49,7 @@ let saving = Promise.resolve();
 
 async function initSettings() {
   const settings = await loadSettings();
-  for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name]'))) {
+  for (const input of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name], select[name]'))) {
     const value = getPath(settings, input.name);
     if (input.type === 'range') {
       // One set of bounds, shared with the core's validation.

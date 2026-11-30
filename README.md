@@ -8,7 +8,7 @@ Local-only: no network calls, no accounts. Nothing from the pages you visit is r
 
 | whisper | veil | pause | then choose |
 |---|---|---|---|
-| ![A whisper: one line fades in at the corner](docs/whisper.png) | ![The veil: the page dims behind a card of four practices](docs/veil.png) | ![The pause: hold any key, or press and hold the ring, while you hold your breath](docs/pause.png) | ![After the hold: step away, or back on purpose](docs/choice.png) |
+| ![A whisper: one line fades in at the corner](docs/whisper.png) | ![The veil: the page dims behind one featured practice, with its words, and three more as icons](docs/veil.png) | ![The pause: hold any key, or press and hold the ring, while you hold your breath](docs/pause.png) | ![After the hold: step away, or back on purpose](docs/choice.png) |
 
 <sub>Placeholder words on a stand-in page, captured from the extension in headless Chromium.</sub>
 
@@ -37,8 +37,12 @@ These are the defaults. A post takes seconds where a video takes minutes, so X's
 **Drift** is the strongest signal over its limit. It climbs three **rungs**:
 
 - **whisper** at 1×: a line fades in at the corner and out again. Costs nothing.
-- **veil** at 1.5×: the page dims behind a card offering four **practices** (breath hold, posture, walk, journal). "Keep watching" appears after four seconds.
-- **pause** at 2×: the page goes dark. Hold any key, or press and hold the ring, while you hold your breath; letting go drains it. The hold belongs to the key that began it, so pressing and releasing another key along the way doesn't end it. Tab and Escape keep their usual jobs; Tab moving focus off the ring lets it drain. Then choose: step away, or go back on purpose for a **chosen window**, during which everything stays quiet.
+- **veil** at 1.5×: the page dims behind a card offering four **practices** (breath hold, posture, walk, journal). One is featured, with its icon, its words and what to do; it rotates, never the same twice running. The other three sit beside it as icons, one tap each. "Keep watching" is always offered, after a wait that grows in the same run: 4 seconds, then 8, then 12. A rest, a practice or a chosen window brings it back to 4. Keeping watching never resets the signals.
+- **pause** at 2×: the page goes dark. Hold any key, or press and hold the ring, while you hold your breath; letting go drains it. The hold belongs to the key that began it, so pressing and releasing another key along the way doesn't end it. Tab and Escape keep their usual jobs; Tab moving focus off the ring lets it drain. Then, by default, choose: step away, or go back on purpose for a **chosen window**, during which everything stays quiet.
+
+What follows a practice is that practice's **afterwards**: *back* (a thank-you, then the page), *choose* (step away, or back on purpose), *veiled* (the page waits under the cover until "I'm back") or *close* (the tab closes). By default, breath → choose, posture → back, walk → veiled, journal → back. Every practice starts the signals over, whatever comes after. Step away, after a pause, is leaving: it closes the tab when Walk's afterwards is *close*, and otherwise waits veiled.
+
+While the cover is up, the page underneath hears no key but Tab, Escape and chords with Ctrl, Alt or Cmd (on its document, where YouTube and X listen), so a letter can't start a video behind it. Typing a journal line and pressing the overlay's buttons work as usual.
 
 Time is counted once a minute while a watched tab is in front of you; a longer gap (the computer slept) counts as three minutes at most, for dwell and for the daily tally alike, and the rest of it is time away: sleep as long as a rest is a rest. Taking any practice, or passing a pause, starts every signal over. Ten minutes away from a site (a rest) starts its chain, dwell and hops over; returns roll off after an hour. A rung shows when drift first reaches it, then asks again every five minutes while drift stays there. Videos are paused under the veil and resume if you keep watching or go back on purpose.
 
@@ -54,7 +58,7 @@ The overlay speaks from ten groups:
 
 The format is plain text, one phrase per line under `# group` headings. Lines before the first heading are ignored. No line repeats twice running.
 
-The practices' labels and hints on the veil ("Breath hold · one long hold") are fixed text, not words. So is the note under `leave` when the tab stays veiled.
+The practices' labels, icons and one-line actions on the veil ("Breath hold · hold any key to begin") are fixed text, not words. So is the note under `leave` when the tab stays veiled.
 
 ```text
 # whisper
@@ -97,7 +101,7 @@ Below them, the settings:
 - **Breath hold**: seconds to press and hold at the pause (default 15).
 - **Chosen window**: quiet minutes after "Back, on purpose" (default 15).
 - **Top rung**: *held breath* (default; the choice comes after the hold) or *invitation only* (the choice is offered beside the ring after a moment).
-- **Walk** (`walkTab`): *leave the tab veiled* (default) or *close the tab*. It applies to the Walk practice and to "Step away" after a pause.
+- **Afterwards**, per practice: *back*, *choose*, *veiled* or *close*, as above. A *close the tab* saved for Walk before this setting existed carries over.
 - **Watched sites**: one per line, youtube.com and x.com by default. Watching x.com watches twitter.com too, under the same limits and counts. A new site asks for permission to run there; removing one gives the permission back.
 - **Journal**: lines you write from the veil. *Export* saves them as a text file; *Clear* deletes them.
 
@@ -106,10 +110,10 @@ Below them, the settings:
 Kept in `chrome.storage.local`, on this computer only:
 
 - per watched site: the chain, dwell and hops counts, the times of arrivals in the last hour, and when you were last there
-- per watched site: when its current run began (the first attention after a rest), for "since the last rest"
+- per watched site: when its current run began (the first attention after a rest), for "since the last rest", and how many times you kept watching in it
 - the rung last shown per site and when; the end of any chosen window
-- per watched site per day, for 30 days: minutes on the site, the peak of each signal, how many times each rung showed, how many of each practice you took, and how many chosen windows you started (plus chosen windows started from the toolbar, per day). Only these counts. Older days are dropped as new ones are written.
-- your settings, your words edits, which line each group used last, and your journal lines
+- per watched site per day, for 30 days: minutes on the site, the peak of each signal, how many times each rung showed, how many of each practice you took, how many times you kept watching, and how many chosen windows you started (plus chosen windows started from the toolbar, per day). Only these counts. Older days are dropped as new ones are written.
+- your settings, your words edits, which line each group used last (and which practice was featured last), and your journal lines
 
 Kept in `chrome.storage.session` (memory, gone when the browser closes): for each open watched tab, the site, the kind of page (an item such as a video or a post, a search, or a feed), whether it has your attention, and an eight-character hash used to tell one video from the next. The hash is salted with a random value made fresh each browser session, so a guessed video or search can't be checked against it.
 
@@ -137,7 +141,7 @@ Plain ES modules with JSDoc types, no build step. Each folder under `src/` names
 - **overlay**: the look, DOM only, in a closed Shadow DOM, so it is browser-agnostic too.
 - **shell**: everything that calls `chrome.*`: the service worker, the page script, the options page and the popup. Of these, only `store.js` touches storage.
 
-Two gates, both in the core. Inbound, `sighting.js` reduces a URL to a **sighting** (site + kind of page), and nothing past it sees the URL. Outbound, `cue.js` names every message that crosses between page and shell. To the page goes a **cue**: the rung, its words, the signal line and the pause settings. Back comes a **choice**: a practice taken, or a chosen window. A **dismissal** (keep watching, back on purpose) stays in the page.
+Two gates, both in the core. Inbound, `sighting.js` reduces a URL to a **sighting** (site + kind of page), and nothing past it sees the URL. Outbound, `cue.js` names every message that crosses between page and shell. To the page goes a **cue**: the rung, its words, the signal line and the pause settings. Back comes a **choice**: a practice taken, a chosen window, or Keep watching (one more in the run). A **dismissal** (keep watching, back on purpose) stays in the page.
 
 [`docs/design.md`](docs/design.md) has how it works at the human level and at the code level, with every arrow traced to a line, and how the structure holds Christopher Alexander's fifteen properties.
 
@@ -211,7 +215,7 @@ npx playwright install chromium
 npm run test:e2e      # the unpacked extension in headless Chromium
 ```
 
-The end-to-end tests run in a throwaway profile. Stand-in pages are served over local HTTPS on the watched sites' own hostnames, and every other hostname resolves to nowhere, so nothing reaches the network. They navigate the way YouTube and X do (`history.pushState`), and check that each rung appears, that a let-go breath drains and a full one passes, that any held key passes it without the ring focused (and the page's own listeners never hear it), that a chosen window goes quiet, that a journal line is kept, that "close the tab" closes it, that an unwatched site gets nothing, that words precedence holds with a real `words.local.txt`, that the options page follows the signals live and keeps today's tally, that YouTube and X each climb at their own limits (and the Limits panel marks default and own, and resets), and that a twitter.com page counts toward x.com.
+The end-to-end tests run in a throwaway profile. Stand-in pages are served over local HTTPS on the watched sites' own hostnames, and every other hostname resolves to nowhere, so nothing reaches the network. They navigate the way YouTube and X do (`history.pushState`), and check that each rung appears, that the veil features one practice and Keep watching waits 4 then 8 seconds in a run without resetting the signals (and History counts it), that a practice's afterwards is followed, that the page hears no letter while the cover is up, that a let-go breath drains and a full one passes, that any held key passes it without the ring focused (and the page's own listeners never hear it), that a chosen window goes quiet, that a journal line is kept, that "close the tab" closes it, that an unwatched site gets nothing, that words precedence holds with a real `words.local.txt`, that the options page follows the signals live and keeps today's tally, that YouTube and X each climb at their own limits (and the Limits panel marks default and own, and resets), and that a twitter.com page counts toward x.com.
 
 `tools/icons.mjs` redraws the icons.
 

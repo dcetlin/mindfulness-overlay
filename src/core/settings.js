@@ -1,6 +1,6 @@
 // What a person can tune, and how stored settings are made whole. Pure.
 //
-//   settings == site limits + breath hold + chosen window + top rung + walk + watched sites
+//   settings == site limits + breath hold + chosen window + top rung + afterwards + watched sites
 //
 // Limits are per site, by one rule:
 //
@@ -13,20 +13,22 @@
 //
 // So "default" always means what ships, and "Use defaults" always restores it.
 
-import { SIGNALS } from './vocabulary.js';
+import { SIGNALS, PRACTICES, AFTERWARDS } from './vocabulary.js';
 import { normalizeSites } from './sighting.js';
 
 /** @typedef {import('./vocabulary.js').Signal} Signal */
+/** @typedef {import('./vocabulary.js').Practice} Practice */
+/** @typedef {import('./vocabulary.js').Afterwards} Afterwards */
 
 /**
- * walkTab: what a walk does with the tab, leave it veiled or close it.
+ * afterwards: what the page does once each practice is done (vocabulary.js).
  * @typedef {Partial<Record<Signal, number>>} SomeLimits
  * @typedef {{
  *   siteLimits: Record<string, SomeLimits>,
  *   holdSeconds: number,
  *   windowMinutes: number,
  *   topRung: 'hold' | 'invite',
- *   walkTab: 'veiled' | 'closed',
+ *   afterwards: Record<Practice, Afterwards>,
  *   sites: string[],
  * }} Settings
  */
@@ -50,7 +52,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   holdSeconds: 15,
   windowMinutes: 15,
   topRung: 'hold',
-  walkTab: 'veiled',
+  afterwards: Object.freeze({ breath: 'choose', posture: 'back', walk: 'veiled', journal: 'back' }),
   sites: Object.freeze(['youtube.com', 'x.com']),
 });
 
@@ -111,9 +113,24 @@ export function normalizeSettings(raw) {
     holdSeconds: clampNumber(r.holdSeconds, BOUNDS.holdSeconds, DEFAULT_SETTINGS.holdSeconds),
     windowMinutes: clampNumber(r.windowMinutes, BOUNDS.windowMinutes, DEFAULT_SETTINGS.windowMinutes),
     topRung: r.topRung === 'invite' ? 'invite' : 'hold',
-    walkTab: r.walkTab === 'closed' ? 'closed' : 'veiled',
+    afterwards: readAfterwards(r),
     sites,
   };
+}
+
+/**
+ * Each practice's afterwards, falling back to the default. v1.2 had only
+ * walkTab, for walk: 'closed' becomes walk → close.
+ * @param {Record<string, any>} r
+ * @returns {Record<Practice, Afterwards>}
+ */
+function readAfterwards(r) {
+  const stored = r.afterwards && typeof r.afterwards === 'object' ? r.afterwards : {};
+  /** @type {Record<Practice, Afterwards>} */
+  const out = /** @type {any} */ ({});
+  for (const p of PRACTICES) out[p] = AFTERWARDS.includes(stored[p]) ? stored[p] : DEFAULT_SETTINGS.afterwards[p];
+  if (!AFTERWARDS.includes(stored.walk) && r.walkTab === 'closed') out.walk = 'close';
+  return out;
 }
 
 /**

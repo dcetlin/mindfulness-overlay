@@ -7,7 +7,7 @@
 // minute passed. This module turns those into signals per site, and says
 // when a rung is due. It never sees a URL.
 
-import { onPage, onArrive, onStay, onSeen, afterPractice, signalValues, readSignals, emptySignals } from './signals.js';
+import { onPage, onArrive, onStay, onSeen, afterPractice, onKeepWatching as keepWatchingOn, signalValues, readSignals, emptySignals } from './signals.js';
 import { driftOf, nextRung } from './drift.js';
 import { MAX_SPAN_MINUTES } from './vocabulary.js';
 import { ALIASES } from './sighting.js';
@@ -169,6 +169,20 @@ export function onPractice(state) {
   const next = copy(state);
   for (const site of Object.keys(next.signals)) next.signals[site] = afterPractice(next.signals[site]);
   next.rungs = {};
+  return next;
+}
+
+/**
+ * Keep watching, chosen on a site's veil: one more in that site's run. The
+ * signals and the rung memory stay as they are.
+ * @param {CoreState} state
+ * @param {string} site
+ * @param {number} now
+ * @returns {CoreState}
+ */
+export function onKeepWatching(state, site, now) {
+  const next = copy(state);
+  next.signals[site] = keepWatchingOn(next.signals[site] ?? emptySignals(), now);
   return next;
 }
 
