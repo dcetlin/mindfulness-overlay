@@ -1,0 +1,4 @@
+# Your own words stay on your machine.
+words.local.txt
+.DS_Store
+node_modules/
