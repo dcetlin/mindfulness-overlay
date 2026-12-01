@@ -54,26 +54,54 @@ flowchart TD
 
 | Arrow | Proof |
 |---|---|
-| tabs.onUpdated → seePage | `src/shell/background.js:54–55` |
-| page.js report → attend | `src/shell/page.js:63`, `src/shell/background.js:69–70` |
-| alarm → tick | `src/shell/background.js:62–63` |
-| tabs.onRemoved → update(onTabClosed) | `src/shell/background.js:58–59` |
-| seePage and attend → toSighting, pageKey | `src/shell/background.js:97–98, 108–109` |
-| seePage, attend, tick → update | `src/shell/background.js:99, 110, 122` |
-| update → change | `src/shell/background.js:185–188` |
-| change → onTabPage, onTabAttention, onTick | `src/shell/background.js:100, 112–113, 123` |
+| tabs.onUpdated → seePage | `src/shell/background.js:64–65` |
+| page.js report → attend | `src/shell/page.js:95`, `src/shell/background.js:80–81` |
+| alarm → tick | `src/shell/background.js:72–73` |
+| tabs.onRemoved → update(onTabClosed) | `src/shell/background.js:68–69` |
+| seePage and attend → toSighting, pageKey | `src/shell/background.js:108–109, 119–120` |
+| seePage, attend, tick → update | `src/shell/background.js:110, 121, 133` |
+| update → change | `src/shell/background.js:196–199` |
+| change → onTabPage, onTabAttention, onTick | `src/shell/background.js:111, 123–124, 134` |
 | → countOutsideWindow, directly or through settle | `src/core/state.js:102, 120` (directly); `:98, 125, 143, 157` (settle) → `:261` |
 | countOutsideWindow → onPage, onArrive, onStay | `src/core/state.js:102, 120, 262` (the change each passes), `:240–244` (where it is applied) |
-| update → limitsFor → rungDue | `src/shell/background.js:196`; `src/core/settings.js:74–76` |
+| update → limitsFor → rungDue | `src/shell/background.js:207`; `src/core/settings.js:74–76` |
 | rungDue → signalValues → driftOf → nextRung → rungFor | `src/core/state.js:215–218`; `src/core/drift.js:55` |
-| show → sendCue → cueFor | `src/shell/background.js:198, 204, 215`; `src/core/cue.js:124, 151` |
-| MESSAGE.cue → page.js → overlay show | `src/shell/background.js:218–219`; `src/shell/page.js:74` |
-| show → the three rungs | `src/overlay/overlay.js:60, 64, 65` |
-| showVeil → takePractice; showPause → holdRing → afterwards → showChoice | `src/overlay/overlay.js:269, 276, 357–359, 554` |
-| choice → page.js send | `src/overlay/overlay.js:294, 334, 358, 537, 570`; `src/shell/page.js:25` |
-| MESSAGE.practice → practice → onPractice → afterPractice | `src/shell/background.js:72–73, 133`; `src/core/state.js:170` |
-| MESSAGE.keepWatching → keepWatching → onKeepWatching → kept + 1, tallyKeepWatching | `src/shell/background.js:75–76, 143–147`; `src/core/state.js:183`; `src/core/signals.js:168` |
-| MESSAGE.chosenWindow → chooseWindow → onChosenWindow → onPractice | `src/shell/background.js:78–79, 161`; `src/core/state.js:198` |
+| show → sendCue → cueFor | `src/shell/background.js:209, 215, 226`; `src/core/cue.js:124, 151` |
+| MESSAGE.cue → page.js → overlay show | `src/shell/background.js:229–230`; `src/shell/page.js:108` |
+| show → the three rungs | `src/overlay/overlay.js:106, 110, 111` |
+| showVeil → takePractice; showPause → holdRing → afterwards → showChoice | `src/overlay/overlay.js:320, 327, 408–410, 605` |
+| choice → page.js send | `src/overlay/overlay.js:345, 385, 409, 588, 621`; `src/shell/page.js:39` |
+| MESSAGE.practice → practice → onPractice → afterPractice | `src/shell/background.js:83–84, 144`; `src/core/state.js:170` |
+| MESSAGE.keepWatching → keepWatching → onKeepWatching → kept + 1, tallyKeepWatching | `src/shell/background.js:86–87, 154–158`; `src/core/state.js:183`; `src/core/signals.js:168` |
+| MESSAGE.chosenWindow → chooseWindow → onChosenWindow → onPractice | `src/shell/background.js:89–90, 172`; `src/core/state.js:198` |
+
+## Keeping current
+
+Loaded unpacked, the extension runs code from its folder, but in two halves that load at different times. Chrome reads the page script from disk on every page load; the service worker keeps the code it had when it last loaded. After a pull, the two can differ (#12). Two things close that gap: the extension reloads itself when its folder moves on, and the overlay settles every cue it receives against what ships, so even a stale cue can't break a button.
+
+```mermaid
+flowchart TD
+  L["onInstalled · onStartup"] --> LD["loaded: takeCarried · note the stamp · keep alarm 'current'"]
+  L --> SY["syncSites → registerSites → executeScript into open watched tabs"]
+  A["alarm 'current' (a minute)"] --> CH["check: readStamp → reloadDue?"]
+  CH -->|"the folder moved on"| CA["carrySession → runtime.reload"]
+  CA -.->|"the next copy"| L
+  SY --> PG["page.js, new copy: says it ARRIVED"]
+  PG -.->|"on the page's document"| OLD["page.js, old copy: live()? no → standDown, overlay off"]
+  CUE["MESSAGE.cue, from a worker of any version"] --> G["overlay show → settleCue (the gate) → the rungs"]
+```
+
+| Arrow | Proof |
+|---|---|
+| onInstalled, onStartup → loaded, syncSites | `src/shell/background.js:48–56` |
+| loaded → takeCarried, note the stamp, keep the alarm (unpacked only) | `src/shell/current.js:24–30`; `src/shell/store.js:147–177` |
+| syncSites → registerSites → executeScript into open watched tabs | `src/shell/sites.js:26, 41–47` |
+| alarm 'current' → check | `src/shell/background.js:74` |
+| check → readStamp → reloadDue → carrySession → runtime.reload | `src/shell/current.js:33–43, 49–56`; `src/core/stamp.js:22, 29, 43, 59` |
+| new page script → ARRIVED → old copy live() → standDown → overlay off | `src/shell/page.js:27, 66–76, 103–104`; `src/overlay/overlay.js:116–118` |
+| MESSAGE.cue → settleCue → the rungs | `src/shell/page.js:108`; `src/overlay/overlay.js:61, 81, 91, 99` |
+
+The stamp is the commit the folder is checked out at: `.git/HEAD`, resolved through its ref (or `packed-refs`). A pull that changes any file moves it, so one read of two small files stands for every file. Only an unpacked install (`management.getSelf().installType === 'development'`) checks it; a folder that is not a git checkout has no stamp and never reloads, and neither does one with a rebase stopped part way (`UNSETTLED`), whose HEAD has moved before its files are whole. The stamp read at load lives in `storage.session`, since the worker stops between events and a variable would be gone. A reload clears `storage.session`, so the tabs and the page salt are carried across it in `storage.local`; without that, every open watched tab would count its page again. It is the one time the salt and the page keys touch disk: for the second or two the reload takes, taken back and deleted on the next load, and dropped unread if older than a minute. The new page script says it has arrived only where an overlay is already on the page, so a page hears nothing it couldn't already see.
 
 ## Levels of scale, as nested centers
 
@@ -114,21 +142,21 @@ flowchart LR
 
 | Property | How the code holds it | Evidence |
 |---|---|---|
-| Levels of scale | manifest → three folders named for what they may touch → modules → sections within a module → pure `(state, …, now)` functions. The overlay has its own middle level: a stage, then one group per rung. | `test/layers.test.js:1–6`; `src/overlay/overlay.js:75, 240, 254, 342, 545`; `src/core/signals.js:82–115` |
+| Levels of scale | manifest → three folders named for what they may touch → modules → sections within a module → pure `(state, …, now)` functions. The overlay has its own middle level: a stage, then one group per rung. | `test/layers.test.js:1–6`; `src/overlay/overlay.js:126, 291, 305, 393, 596`; `src/core/signals.js:82–115` |
 | Strong centers | `vocabulary.js` is the glossary everything names itself from; `background.js` is the shell's center; `CoreState` names what the core holds. | `src/core/vocabulary.js:1–11`; `src/shell/background.js:1–4`; `src/core/state.js:3` |
-| Thick boundaries | Inbound: the URL stops at the sighting. Outbound: every message type is a `MESSAGE` name, and choices that cross are separate from dismissals that stay in the page. Storage: one module. Look: a closed shadow root. | `src/core/sighting.js:90–95`; `src/core/cue.js:39–46, 96–102`; `test/core/gate.test.js`; `src/shell/store.js:1–2`; `src/overlay/overlay.js:83` |
+| Thick boundaries | Inbound: the URL stops at the sighting. Outbound: every message type is a `MESSAGE` name, and choices that cross are separate from dismissals that stay in the page. Storage: one module. Look: a closed shadow root. Into the overlay: every cue settled against what ships, by one rule. | `src/core/sighting.js:90–95`; `src/core/cue.js:39–46, 96–102`; `test/core/gate.test.js`; `src/shell/store.js:1–2`; `src/overlay/overlay.js:134`; the overlay's own gate, `src/overlay/overlay.js:48–91` |
 | Alternating repetition | The same event shape at each scale, each with its own difference: `onPage` / `onArrive` / `onStay` in signals; `onTabPage` / `onTabAttention` / `onTick` / `onTabClosed` in state. | `src/core/signals.js:82, 96, 112`; `src/core/state.js:93, 115, 138, 155` |
-| Positive space | What sits between modules is shaped: `Cue`, `Offer`, `Choice`, `Dismissal`, `Message`; storage keys behind named accessors. | `src/core/cue.js:72–108`; `src/shell/store.js:24–138` |
-| Good shape | A record in, a record out; `cueFor` takes one object; the overlay's rungs each take `(stage, cue)`. | `src/core/cue.js:121`; `src/overlay/overlay.js:243, 262, 350` |
-| Local symmetries | `afterRest` / `afterPractice`; `loadX` / `saveX` in the store; `showWhisper` / `showVeil` / `showPause`. | `src/core/signals.js:65, 145`; `src/shell/store.js:27–67`; `src/overlay/overlay.js:243, 262, 350` |
-| Deep interlock | Words groups are the rungs, practices and moments (`GROUPS`); the veil shows the cue's offers, featuring one by the words' own rotation; step away is a walk; a passed pause is a breath practice; every practice ends in its afterwards, and walk's old setting became one case of it. | `src/core/words.js:20`; `src/overlay/overlay.js:274, 565–570, 358` |
+| Positive space | What sits between modules is shaped: `Cue`, `Offer`, `Choice`, `Dismissal`, `Message`; storage keys behind named accessors. | `src/core/cue.js:72–108`; `src/shell/store.js:25–139` |
+| Good shape | A record in, a record out; `cueFor` takes one object; the overlay's rungs each take `(stage, cue)`. | `src/core/cue.js:121`; `src/overlay/overlay.js:294, 313, 401` |
+| Local symmetries | `afterRest` / `afterPractice`; `loadX` / `saveX` in the store; `showWhisper` / `showVeil` / `showPause`. | `src/core/signals.js:65, 145`; `src/shell/store.js:28–68`; `src/overlay/overlay.js:294, 313, 401` |
+| Deep interlock | Words groups are the rungs, practices and moments (`GROUPS`); the veil shows the cue's offers, featuring one by the words' own rotation; step away is a walk; a passed pause is a breath practice; every practice ends in its afterwards, and walk's old setting became one case of it. | `src/core/words.js:20`; `src/overlay/overlay.js:325, 616–621, 409` |
 | Contrast | The core has no `chrome.*` and no DOM; the overlay has the DOM and no `chrome.*`; the shell is all `chrome.*`. | `test/layers.test.js:18–31` |
 | Gradients | Rungs at 1× / 1.5× / 2×; the cover's `dim` → `dark`; the cost of passing grows: nothing → a few seconds → a breath. | `src/core/vocabulary.js:58`; `src/overlay/overlay.css` (`.cover.dim`, `.cover.dark`) |
-| Roughness | `kindOf`'s path heuristics; a pause may replace an unanswered veil; `topRung: 'invite'`. | `src/core/sighting.js:78–82`; `src/overlay/overlay.js:61–63`; `src/core/settings.js:30` |
+| Roughness | `kindOf`'s path heuristics; a pause may replace an unanswered veil; `topRung: 'invite'`. | `src/core/sighting.js:78–82`; `src/overlay/overlay.js:107–109`; `src/core/settings.js:30` |
 | Echoes | `==` equations across vocabulary, sighting, settings, state, cue, store and overlay; the README's rung costs match the code. | `src/core/cue.js:3–15`; `src/core/state.js:3`; `src/overlay/overlay.js:8–10` |
-| The void | Core files of 50–234 lines, most under 140; section rules in background, store and overlay; the overlay's CSS in its own file. | `src/overlay/overlay.css`; `src/shell/store.js:24` |
-| Simplicity and inner calm | No build step. One path through `update()`: load → change → find rungs due → tally the day → save the signals and the tally in one `storage.local` write → keep the alarm. | `src/shell/background.js:185–206` |
-| Not-separateness | The overlay speaks only words from the words system (its own lines are the moments `choose`, `thanks`, `leave`); nothing dead-ends (the old `'back'` choice is gone). Practice labels and hints are fixed text, named once. | `src/core/vocabulary.js:38`; `src/overlay/overlay.js:555, 526, 580`; `src/core/cue.js:56–69` |
+| The void | Core files of 50–234 lines, most under 140; section rules in background, store and overlay; the overlay's CSS in its own file. | `src/overlay/overlay.css`; `src/shell/store.js:25` |
+| Simplicity and inner calm | No build step. One path through `update()`: load → change → find rungs due → tally the day → save the signals and the tally in one `storage.local` write → keep the alarm. | `src/shell/background.js:196–217` |
+| Not-separateness | The overlay speaks only words from the words system (its own lines are the moments `choose`, `thanks`, `leave`); nothing dead-ends (the old `'back'` choice is gone). Practice labels and hints are fixed text, named once. | `src/core/vocabulary.js:38`; `src/overlay/overlay.js:606, 577, 631`; `src/core/cue.js:56–69` |
 
 ## Names, as equations
 
@@ -174,3 +202,11 @@ New in v1.3, the settings page:
 - `the settings page == five questions, in order: how am I doing, what does it say, what happens when, where does it watch, what does it keep`; every change saves as it is made (`changeSettings`, one queue, a quiet `saved`), the words on leaving their box
 - `limit marker == a site's limit for one signal, as a native range input laid on that signal's meter`; one scale per signal (0 to its largest limit) for the fill, the marker and the veil and pause ticks; the marker in hand keeps its value through a redraw. The separate Limits section is gone
 - the breath's veil action is `press, then hold any key`; its card says `hold any key` (`cardHint`)
+
+New in v1.4:
+
+- `stamp == HEAD, resolved to its commit`: which commit the unpacked folder is checked out at (`src/core/stamp.js`)
+- `loaded stamp == the stamp read when this copy of the code loaded`; `reloadDue == both stamps known and different`
+- `carried session == storage.session, handed to the next copy through storage.local across a self-reload` (`carrySession`, `takeCarried`)
+- `SHIPPED == the cue an all-default shell sends, before any words`; `settleCue == every field a cue lacks, or holds in another kind, takes what SHIPPED has` (the overlay's gate, #12). `test/core/settle.test.js` holds `SHIPPED` to `cue.js` and `settings.js`, and fails when a cue grows a field with nothing shipped behind it
+- `ARRIVED == a new page script's word, on the page's document, that it has taken over`; `standDown == an orphaned page script takes its overlay off the page and stops listening`

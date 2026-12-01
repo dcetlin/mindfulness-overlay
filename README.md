@@ -19,7 +19,9 @@ Local-only: no network calls, no accounts. Nothing from the pages you visit is r
 3. Click **Load unpacked** and choose the repo folder (the one with `manifest.json`).
 4. Pin the extension if you want its toolbar button. Its popup starts a chosen window and links to the settings.
 
-After you edit a file, press the reload arrow on the extension's card. Tabs already open on a watched site pick it up without a reload.
+Pull, and it reloads itself within a minute. Tabs already open on a watched site get the fresh overlay without a reload of their own.
+
+It knows to reload because it reads which commit the folder is checked out at (`.git/HEAD`) once a minute, and only when loaded unpacked. That needs a git checkout: a folder without `.git` (a downloaded zip, say) never reloads itself, and an edit you haven't committed doesn't move the commit, so after one, press the reload arrow on the extension's card.
 
 ## How it answers
 
@@ -107,8 +109,9 @@ Kept in `chrome.storage.local`, on this computer only:
 - the rung last shown per site and when; the end of any chosen window
 - per watched site per day, for 30 days: minutes on the site, the peak of each signal, how many times each rung showed, how many of each practice you took, how many times you kept watching, and how many chosen windows you started (plus chosen windows started from the toolbar, per day). Only these counts. Older days are dropped as new ones are written.
 - your settings, your words edits, which line each group used last (and which practice was featured last), and your journal lines
+- for the second or two it takes to reload itself (loaded unpacked, after a pull), what `chrome.storage.session` holds (below), salt and hashes included, so the reload doesn't lose track of open tabs and count their pages again; the next copy takes it back and deletes it, and anything older than a minute is dropped unread
 
-Kept in `chrome.storage.session` (memory, gone when the browser closes): for each open watched tab, the site, the kind of page (an item such as a video or a post, a search, or a feed), whether it has your attention, and an eight-character hash used to tell one video from the next. The hash is salted with a random value made fresh each browser session, so a guessed video or search can't be checked against it.
+Kept in `chrome.storage.session` (memory, gone when the browser closes): the commit the extension's folder was at when it loaded; and for each open watched tab, the site, the kind of page (an item such as a video or a post, a search, or a feed), whether it has your attention, and an eight-character hash used to tell one video from the next. The hash is salted with a random value made fresh each browser session, so a guessed video or search can't be checked against it.
 
 Never recorded: page titles, page text, anything you type on a page (the key you hold at the pause is known only while you hold it), full addresses, video ids, search terms. The address of a page is reduced to *site + kind of page* in one function (`src/core/sighting.js`) and goes no further. There are no network requests, no remote code and no web fonts; text uses the system's fonts.
 
@@ -117,14 +120,16 @@ Never recorded: page titles, page text, anything you type on a page (the key you
 | Permission | Why |
 |---|---|
 | `storage` | Signals, settings, words, journal lines and the daily tallies, all local. |
-| `alarms` | One alarm a minute, only while a watched tab is visible and focused, to count dwell. The service worker sleeps between events. |
-| `scripting` | Registers the page script for exactly the watched sites, so no code runs anywhere else, and adds it to watched tabs already open at install. |
+| `alarms` | One alarm a minute, only while a watched tab is visible and focused, to count dwell. And when loaded unpacked, one a minute to check whether the folder has moved on. The service worker sleeps between events. |
+| `scripting` | Registers the page script for exactly the watched sites, so no code runs anywhere else, and adds it to watched tabs already open at install or reload. |
 | Host access to `youtube.com`, `x.com`, `twitter.com` (https) | To show the overlay there and see those tabs change page, including in-page navigation. twitter.com is x.com under its old name. |
 | Optional host access (`https://*/*`) | Asked per site, only when you add one to the watched list. |
 
 One packaged file is web-accessible: `src/overlay/overlay.css`, so the page script can read the overlay's look into its closed shadow root. Chrome serves it at a random address made fresh each browser session (`use_dynamic_url`), so a page can't probe for the extension by it.
 
-There is no `tabs`, `history`, `webNavigation` or `<all_urls>` permission. Page changes, including YouTube's and X's in-page navigation, come from `tabs.onUpdated`, which reports the address only for sites the extension has host access to.
+Knowing whether it was loaded unpacked (`management.getSelf`) needs no permission, and reading its own `.git/HEAD` is a read of its own folder, not a network request.
+
+There is no `tabs`, `history`, `webNavigation`, `management` or `<all_urls>` permission. Page changes, including YouTube's and X's in-page navigation, come from `tabs.onUpdated`, which reports the address only for sites the extension has host access to.
 
 ## How it's built
 
@@ -134,7 +139,7 @@ Plain ES modules with JSDoc types, no build step. Each folder under `src/` names
 - **overlay**: the look, DOM only, in a closed Shadow DOM, so it is browser-agnostic too.
 - **shell**: everything that calls `chrome.*`: the service worker, the page script, the options page and the popup. Of these, only `store.js` touches storage.
 
-Two gates, both in the core. Inbound, `sighting.js` reduces a URL to a **sighting** (site + kind of page), and nothing past it sees the URL. Outbound, `cue.js` names every message that crosses between page and shell. To the page goes a **cue**: the rung, its words, the signal line and the pause settings. Back comes a **choice**: a practice taken, a chosen window, or Keep watching (one more in the run). A **dismissal** (keep watching, back on purpose) stays in the page.
+Two gates, both in the core. Inbound, `sighting.js` reduces a URL to a **sighting** (site + kind of page), and nothing past it sees the URL. Outbound, `cue.js` names every message that crosses between page and shell. To the page goes a **cue**: the rung, its words, the signal line and the pause settings. Back comes a **choice**: a practice taken, a chosen window, or Keep watching (one more in the run). A **dismissal** (keep watching, back on purpose) stays in the page. The overlay settles every cue it receives against what ships, by one rule, so a cue from an older service worker never breaks a button.
 
 [`docs/design.md`](docs/design.md) has how it works at the human level and at the code level, with every arrow traced to a line, and how the structure holds Christopher Alexander's fifteen properties.
 
@@ -148,6 +153,7 @@ flowchart LR
     bg["background.js<br/>service worker"]
     store["store.js<br/>the only way into storage"]
     sites["sites.js"]
+    current["current.js<br/>keeps itself current"]
     wsrc["words.js"]
     ui["options/ · popup/"]
   end
@@ -162,12 +168,14 @@ flowchart LR
     readout["readout.js<br/>what Now shows"]
     history["history.js<br/>daily tallies"]
     vocab["vocabulary.js"]
+    stamp["stamp.js<br/>the folder's commit"]
   end
   page -- "attention, choice" --> bg
   bg -- "cue" --> page
   page --> overlay
   bg --> sighting & state & cue & words & vocab & history
-  bg --> store & sites & wsrc
+  bg --> store & sites & wsrc & current
+  current --> stamp & store
   ui --> store & sites & wsrc & sighting & settings & words & state & cue & readout & history & vocab
   ui -- "chosen window" --> bg
   wsrc --> store
@@ -192,9 +200,11 @@ flowchart LR
 | `src/core/readout.js` | What the Now panel shows: each site's signals against limits, drift, the rung it would bring, the run |
 | `src/core/history.js` | The daily tally per site: time, peaks, rungs, practices, chosen windows; 30 days, pruned on write |
 | `src/core/words.js` | Words parsing, precedence and no-repeat rotation |
-| `src/overlay/overlay.js`, `overlay.css` | The look and its interactions, DOM only |
+| `src/core/stamp.js` | The stamp: which commit the folder is at, read from `.git`; when a reload is due |
+| `src/overlay/overlay.js`, `overlay.css` | The look and its interactions, DOM only; its gate settles every cue against what ships |
 | `src/shell/background.js` | Service worker: listeners, the flow from event to cue |
-| `src/shell/page.js` | Content script: reports attention, shows cues, returns choices |
+| `src/shell/page.js` | Content script: reports attention, shows cues, returns choices; an orphaned copy stands down |
+| `src/shell/current.js` | Unpacked only: reloads the extension when its folder moves on |
 | `src/shell/store.js` | Storage, under the vocabulary's names; the only module that touches it |
 | `src/shell/sites.js`, `words.js` | Site registration and permissions; reading the words files |
 | `src/shell/options/`, `src/shell/popup/` | Settings page (Now with each site's limits on its meters, the history strip, words, the rungs, sites, what it keeps) and toolbar popup |
@@ -208,7 +218,7 @@ npx playwright install chromium
 npm run test:e2e      # the unpacked extension in headless Chromium
 ```
 
-The end-to-end tests run in a throwaway profile. Stand-in pages are served over local HTTPS on the watched sites' own hostnames, and every other hostname resolves to nowhere, so nothing reaches the network. They navigate the way YouTube and X do (`history.pushState`), and check that each rung appears, that the veil features one practice and Keep watching waits 4 then 8 seconds in a run without resetting the signals (and History counts it), that a practice's afterwards is followed, that the page hears no letter while the cover is up, that a let-go breath drains and a full one passes, that any held key passes it without the ring focused (and the page's own listeners never hear it), that a chosen window goes quiet, that a journal line is kept, that "close the tab" closes it, that an unwatched site gets nothing, that words precedence holds with a real `words.local.txt`, that the settings page follows the signals live and keeps today's tally, that YouTube and X each climb at their own limits (and the markers on the meters say default or own, and reset), that the page saves as you go (words on leaving their box, afterwards, sites by name), and that a twitter.com page counts toward x.com.
+The end-to-end tests run in a throwaway profile. Stand-in pages are served over local HTTPS on the watched sites' own hostnames, and every other hostname resolves to nowhere, so nothing reaches the network. They navigate the way YouTube and X do (`history.pushState`), and check that each rung appears, that the veil features one practice and Keep watching waits 4 then 8 seconds in a run without resetting the signals (and History counts it), that a practice's afterwards is followed, that the page hears no letter while the cover is up, that a let-go breath drains and a full one passes, that any held key passes it without the ring focused (and the page's own listeners never hear it), that a chosen window goes quiet, that a journal line is kept, that "close the tab" closes it, that an unwatched site gets nothing, that words precedence holds with a real `words.local.txt`, that the settings page follows the signals live and keeps today's tally, that YouTube and X each climb at their own limits (and the markers on the meters say default or own, and reset), that the page saves as you go (words on leaving their box, afterwards, sites by name), that a twitter.com page counts toward x.com, that a commit to a git copy of the extension reloads it within the alarm (and nothing else does), that an open watched tab then gets a working overlay while the old one stands down and the open page isn't counted again, and that a cue from an older worker (no afterwards, no featured) still lets Done end the card.
 
 `tools/icons.mjs` redraws the icons.
 

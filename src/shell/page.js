@@ -6,14 +6,28 @@
 // classic script it can't import them, so test/core/gate.test.js holds the
 // names used here to that list. It reads nothing from the page: no titles,
 // text or keys. Video elements are only paused under the cover and resumed
-// when the cover is dismissed back to the page.
+// when the cover is dismissed back to the page. Once the extension it came
+// from reloads, it stands down: its overlay leaves the page, and the new copy
+// takes over.
 
 (() => {
   // Already running here, and still connected? Then this is a repeat injection.
-  // (After the extension reloads, an old copy's runtime has no id, and a new
-  // copy takes over.)
   if (globalThis.mindfulnessPage?.runtime?.id) return;
-  globalThis.mindfulnessPage = { runtime: chrome.runtime };
+  const runtime = chrome.runtime;
+  globalThis.mindfulnessPage = { runtime };
+
+  // After the extension reloads, the old copy is still on the page, in a
+  // world of its own, with no one to talk to. Where its overlay is on the
+  // page, this copy says it has arrived, on the page's document, which both
+  // can hear; every copy that hears it asks whether its own extension is
+  // still there (live()), so only a copy that is truly orphaned stands down,
+  // whoever sent the word. With no overlay on the page there is nothing to
+  // take down, and no word, so a page learns nothing it couldn't already see:
+  // the old copy stands down at its next event.
+  const ARRIVED = 'mindfulness-overlay-arrived';
+  /** Aborts when this copy stands down: every listener it added goes. */
+  const listening = new AbortController();
+  const on = { signal: listening.signal };
 
   /** @type {HTMLMediaElement[]} */
   let paused = [];
@@ -21,7 +35,7 @@
   /** @typedef {import('../core/cue.js').Message} Message */
 
   const overlay = globalThis.mindfulnessOverlay.create({
-    stylesheet: chrome.runtime.getURL('src/overlay/overlay.css'),
+    stylesheet: runtime.getURL('src/overlay/overlay.css'),
     onChoice: send,
     onDismiss: resumeMedia,
     onCover(open) {
@@ -44,12 +58,30 @@
     paused = [];
   }
 
+  /**
+   * Is the extension this copy came from still there? Once it was reloaded or
+   * removed, this copy has no one to talk to: it takes its overlay off the
+   * page and stops listening, quietly.
+   */
+  function live() {
+    if (runtime?.id) return true;
+    standDown();
+    return false;
+  }
+
+  function standDown() {
+    if (listening.signal.aborted) return;
+    listening.abort();
+    overlay.remove();
+  }
+
   /** @param {Message} message */
   function send(message) {
+    if (!live()) return;
     try {
-      chrome.runtime.sendMessage(message).catch(() => {});
+      runtime.sendMessage(message).catch(() => {});
     } catch {
-      // The extension was reloaded or removed; this old script has no one to talk to.
+      live(); // it throws only once the extension is gone
     }
   }
 
@@ -63,14 +95,16 @@
     send({ type: 'attention', attending: now });
   }
 
-  document.addEventListener('visibilitychange', () => report());
-  window.addEventListener('focus', () => report());
-  window.addEventListener('blur', () => report());
-  window.addEventListener('pageshow', () => report());
-  window.addEventListener('pagehide', () => report(true));
+  document.addEventListener('visibilitychange', () => report(), on);
+  window.addEventListener('focus', () => report(), on);
+  window.addEventListener('blur', () => report(), on);
+  window.addEventListener('pageshow', () => report(), on);
+  window.addEventListener('pagehide', () => report(true), on);
+  document.addEventListener(ARRIVED, () => live(), on);
+  if (document.querySelector('mindfulness-overlay')) document.dispatchEvent(new Event(ARRIVED));
   report();
 
-  chrome.runtime.onMessage.addListener((/** @type {Message} */ message) => {
-    if (message?.type === 'cue') overlay.show(message.cue);
+  runtime.onMessage.addListener((/** @type {Message} */ message) => {
+    if (message?.type === 'cue' && live()) overlay.show(message.cue);
   });
 })();

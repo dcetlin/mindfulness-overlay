@@ -17,7 +17,7 @@
   // Bumped whenever create()'s hooks, the cue it reads or what the person
   // does with it change. After an update, an open tab still holds the old
   // copy's global; a newer page script must not pair with it.
-  const VERSION = 4;
+  const VERSION = 5;
   if (globalThis.mindfulnessOverlay?.version === VERSION) return;
 
   // What the shell hands the overlay (a cue) and what it hands back (a
@@ -45,12 +45,58 @@
   const LEFT_TO_BROWSER = new Set(['Tab', 'Escape', 'Shift', 'CapsLock']);
   const RING_C = 2 * Math.PI * RING_R;
 
+  // ── the gate ─────────────────────────────────────────────────────────────
+
+  /**
+   * What ships: a cue from an all-default shell, before any words. The cue
+   * comes from the service worker, which can be an older version than this
+   * page (#12), so every cue is settled against this at the gate: a field
+   * it lacks, or holds in another kind, takes what ships. One rule, so the
+   * rest of the overlay reads a whole cue. test/core/settle.test.js holds
+   * it to what cue.js builds and settings.js ships.
+   *
+   * A list ([shape]) settles each item against its one shape; a missing
+   * list is empty.
+   */
+  const SHIPPED = Object.freeze({
+    rung: 'whisper',
+    phrase: '',
+    signalLine: '',
+    offers: [{ practice: 'breath', label: '', hint: '', cardHint: '', lines: [''] }],
+    moments: { choose: '', thanks: '', leave: '' },
+    holdSeconds: 15,
+    windowMinutes: 15,
+    topRung: 'hold',
+    afterwards: { breath: 'choose', posture: 'back', walk: 'veiled', journal: 'back' },
+    featured: 'breath',
+    kept: 0,
+    keepWaitSeconds: 4,
+  });
+
+  /**
+   * @param {unknown} value  what arrived
+   * @param {unknown} shape  what ships in its place
+   * @returns {any}
+   */
+  function settle(value, shape) {
+    if (Array.isArray(shape)) return Array.isArray(value) ? value.map((item) => settle(item, shape[0])) : [];
+    if (shape && typeof shape === 'object') {
+      const given = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+      return Object.fromEntries([...Object.keys(given), ...Object.keys(shape)].map((k) => [k, k in shape ? settle(given[k], shape[k]) : given[k]]));
+    }
+    return typeof value === typeof shape ? value : shape;
+  }
+
+  /** @param {unknown} cue @returns {Cue} */
+  const settleCue = (cue) => settle(cue, SHIPPED);
+
   /** @param {Hooks} hooks */
   function create(hooks) {
     const s = makeStage(hooks);
     return {
-      /** @param {Cue} cue */
-      show(cue) {
+      /** @param {unknown} sent  a cue, from a shell of any version */
+      show(sent) {
+        const cue = settleCue(sent);
         // Draw nothing until the look has loaded, and nothing at all if it
         // can't: an unstyled cover would hold the page inert behind buttons
         // that can't be clicked.
@@ -66,6 +112,11 @@
         });
       },
       close: s.close,
+      /** Off the page for good: the extension this copy belonged to is gone. */
+      remove() {
+        s.close();
+        s.host.remove();
+      },
       get open() {
         return s.coverOpen;
       },
@@ -653,5 +704,5 @@
     return e;
   }
 
-  globalThis.mindfulnessOverlay = { version: VERSION, create };
+  globalThis.mindfulnessOverlay = { version: VERSION, create, settleCue };
 })();

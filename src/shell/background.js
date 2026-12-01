@@ -7,6 +7,9 @@
 //   page attention  ─┼─> sighting ─> core ────┤
 //   minute alarm    ─┘                        └─> storage
 //
+// On an unpacked install it also keeps itself current with its folder
+// (current.js): when the folder moves on, it reloads.
+//
 // Listeners are registered at the top level, so they survive the worker
 // being stopped and woken. State lives in chrome.storage, reached only
 // through store.js.
@@ -25,6 +28,7 @@ import {
 } from './store.js';
 import { readWordsSources } from './words.js';
 import { registerSites } from './sites.js';
+import { loaded, check, CURRENT_ALARM } from './current.js';
 
 /** @typedef {import('../core/settings.js').Settings} Settings */
 /** @typedef {import('../core/vocabulary.js').Rung} Rung */
@@ -39,11 +43,17 @@ const step = serially();
 
 // ── listeners ────────────────────────────────────────────────────────────
 
+// Installed, updated or reloaded: settle what an older version saved, and
+// re-register the page script, which also refreshes it in open watched tabs.
 chrome.runtime.onInstalled.addListener(() => step(async () => {
   await settleSettings();
   await syncSites();
+  await loaded();
 }));
-chrome.runtime.onStartup.addListener(() => step(syncSites));
+chrome.runtime.onStartup.addListener(() => step(async () => {
+  await syncSites();
+  await loaded();
+}));
 chrome.permissions.onAdded.addListener(() => step(syncSites));
 chrome.permissions.onRemoved.addListener(() => step(syncSites));
 
@@ -61,6 +71,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === DWELL_ALARM) step(tick);
+  if (alarm.name === CURRENT_ALARM) step(check);
 });
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {

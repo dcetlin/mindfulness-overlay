@@ -97,9 +97,11 @@ export function toSighting(url, sites) {
 /**
  * A short fingerprint that tells one page from the next (one video from the
  * next) without keeping the page's address. Used only to ignore repeat reports
- * of the same page; held in session memory, never written to disk. The salt
- * is random per browser session, so a guess ("was it this video?") can't be
- * checked against a key.
+ * of the same page; held in session memory. The salt is random per browser
+ * session, so a guess ("was it this video?") can't be checked against a key.
+ * The one exception: while an unpacked install reloads itself, keys and salt
+ * are carried across in storage.local for the second or two it takes
+ * (store.js, carrySession), and deleted on the next load.
  * @param {string} url
  * @param {string} salt
  * @returns {string}
