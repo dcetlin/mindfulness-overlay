@@ -1,8 +1,9 @@
 // The shell's memory: chrome.storage, under the vocabulary's names. The only
 // way into storage; nothing else in the extension calls chrome.storage.
 //
-//   storage.local    settings, signals, rungs, chosenUntil, rotation, words, journal, history
-//   storage.session  tabs (where each watched tab is), pageSalt (cleared when the browser closes)
+//   storage.local    settings, signals, rungs, chosenUntil, rotation, words, journal, history,
+//                    and the session carried across a self-reload, for a moment
+//   storage.session  tabs (where each watched tab is), pageSalt, the loaded stamp (cleared when the browser closes)
 //
 //   CoreState == signals + rungs + chosenUntil (local) + tabs (session)
 //
@@ -135,6 +136,44 @@ export async function pageSalt() {
   const fresh = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
   await session().set({ pageSalt: fresh });
   return fresh;
+}
+
+/**
+ * The folder's stamp when this copy of the code loaded (core/stamp.js):
+ * undefined if none was noted since the browser started, null if the folder
+ * had none to read.
+ * @returns {Promise<string | null | undefined>}
+ */
+export async function loadLoadedStamp() {
+  const { stamp } = await session().get('stamp');
+  return typeof stamp === 'string' || stamp === null ? stamp : undefined;
+}
+
+/** @param {string | null} stamp */
+export async function saveLoadedStamp(stamp) {
+  await session().set({ stamp });
+}
+
+/** How long a carried session stays good: a reload takes a second or two. */
+const CARRY_MS = 60_000;
+
+/**
+ * Just before the extension reloads itself: a reload clears storage.session,
+ * so hand what it holds (where each tab is, the page salt) to the next copy,
+ * through storage.local. Without it every open watched tab would count its
+ * page again.
+ */
+export async function carrySession() {
+  await local().set({ carried: { at: Date.now(), session: await session().get(null) } });
+}
+
+/** The next copy takes what was carried, once, if it was carried just now. */
+export async function takeCarried() {
+  const { carried } = await local().get('carried');
+  if (!carried) return;
+  await local().remove('carried');
+  const fresh = typeof carried.at === 'number' && Date.now() - carried.at < CARRY_MS;
+  if (fresh && carried.session && typeof carried.session === 'object') await session().set(carried.session);
 }
 
 // ── changes ──────────────────────────────────────────────────────────────

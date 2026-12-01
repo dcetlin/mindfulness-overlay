@@ -100,6 +100,17 @@ export async function launch(port, extensionDir = EXTENSION_DIR) {
     async dwellAlarm() {
       return worker.evaluate(() => chrome.alarms.get('dwell').then((a) => !!a));
     },
+    /**
+     * Turn on developer mode, as Load unpacked needs. Without it a throwaway
+     * profile lets the command-line extension load, but disables it when it
+     * reloads itself.
+     */
+    async developerMode() {
+      const page = await context.newPage();
+      await page.goto('chrome://extensions');
+      await page.evaluate(() => new Promise((done) => chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }, done)));
+      await page.close();
+    },
     async close() {
       await context.close();
       rmSync(profile, { recursive: true, force: true });
