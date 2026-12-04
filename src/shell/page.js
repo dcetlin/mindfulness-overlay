@@ -91,11 +91,70 @@
   function report(leaving = false) {
     const now = !leaving && document.visibilityState === 'visible' && document.hasFocus();
     if (now === attending) return;
+    // A minute cut short by looking away is sent while it still counts.
+    if (!now && attending) flushScroll();
+    if (now && !attending) counting = performance.now();
     // The first report says this page script has just started: no cover is on the page.
     const fresh = attending === null;
     attending = now;
     send({ type: 'attention', attending: now, ...(fresh ? { fresh } : {}) });
   }
+
+  // How far you scroll, in screen-heights, summed over each minute with
+  // attention and sent at its end, or sooner when attention goes or the page
+  // changes in place (so it counts for the page it was on), with how long it
+  // covers; nothing for a stretch without any. Only distance: never a
+  // position, never what was on screen. Each scroller's last position is read
+  // at most once a frame, from a passive listener.
+  const SCROLL_REPORT_MS = 60_000;
+  const JUMP_SCREENS = 3;
+  let scrolled = 0;
+  /** When the scroll now being summed began to count (attention, or the last report). */
+  let counting = performance.now();
+  /** @type {WeakMap<object, number>} */
+  const lastTop = new WeakMap();
+  /** @type {Set<Element | Document>} */
+  const moved = new Set();
+  let frame = 0;
+  const topOf = (t) => (t === document ? window.scrollY : /** @type {Element} */ (t).scrollTop);
+  // The page's own scroll is known from the start; an inner scroller's, from
+  // its first scroll on (so that first scroll's distance is not counted).
+  lastTop.set(document, window.scrollY);
+  const measure = () => {
+    frame = 0;
+    for (const t of moved) {
+      const top = topOf(t);
+      const step = Math.abs(top - (lastTop.get(t) ?? top));
+      // A jump of more than a few screens in one frame is the page's own (a
+      // feed restoring where it was), not yours.
+      if (step <= JUMP_SCREENS * window.innerHeight) scrolled += step;
+      lastTop.set(t, top);
+    }
+    moved.clear();
+  };
+  document.addEventListener('scroll', (e) => {
+    const t = /** @type {Element | Document} */ (e.target);
+    // Without attention, only keep up with where it is: that distance isn't yours to count.
+    if (!attending) return void lastTop.set(t, topOf(t));
+    if (!lastTop.has(t)) lastTop.set(t, topOf(t));
+    moved.add(t);
+    frame ||= requestAnimationFrame(measure);
+  }, { passive: true, capture: true, signal: listening.signal });
+  /** Send what was scrolled since the last report, if anything. */
+  function flushScroll() {
+    if (frame) cancelAnimationFrame(frame);
+    measure();
+    const screens = scrolled / Math.max(1, window.innerHeight);
+    const ms = performance.now() - counting;
+    scrolled = 0;
+    counting = performance.now();
+    if (screens > 0) send({ type: 'scroll', screens, ms });
+  }
+  // In-page navigation (YouTube's and X's): what was scrolled belongs to the page being left.
+  // (pushState changes the current entry without a navigate event; this hears both.)
+  globalThis.navigation?.addEventListener('currententrychange', () => (attending ? flushScroll() : undefined), on);
+  const scrollTimer = setInterval(() => (attending ? flushScroll() : undefined), SCROLL_REPORT_MS);
+  listening.signal.addEventListener('abort', () => clearInterval(scrollTimer));
 
   document.addEventListener('visibilitychange', () => report(), on);
   window.addEventListener('focus', () => report(), on);

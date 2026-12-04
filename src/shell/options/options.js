@@ -12,8 +12,10 @@ import { readWordsSources } from '../words.js';
 import { originsFor } from '../sites.js';
 import {
   loadSettings, saveSettings, saveWordsEdits, forgetWordsEdits, loadJournal, clearJournal, loadCoreState, loadHistory,
-  onStoreChange,
+  loadActivity, activityChanged, onStoreChange,
 } from '../store.js';
+import { activityExport } from '../../core/activity.js';
+import { dayOf } from '../../core/history.js';
 import { MESSAGE } from '../../core/cue.js';
 import { readoutChangesAt } from '../../core/readout.js';
 import { drawNow } from './now-panel.js';
@@ -287,6 +289,40 @@ async function askClearHistory() {
   saved('history cleared');
 }
 
+/** Activity changes with nearly every event: redraw its line at most every two seconds. */
+let activityLater = 0;
+function showActivitySoon() {
+  if (!activityLater) activityLater = setTimeout(() => ((activityLater = 0), showActivity()), 2000);
+}
+
+async function showActivity() {
+  const days = Object.values(await loadActivity());
+  const events = days.reduce((n, d) => n + d.events.length, 0);
+  $('#activity-status').textContent = events ? `${events} ${events === 1 ? 'event' : 'events'}, ${days.length} ${days.length === 1 ? 'day' : 'days'}` : 'nothing kept';
+  /** @type {HTMLButtonElement} */ ($('#export-activity')).disabled = events === 0;
+  /** @type {HTMLButtonElement} */ ($('#clear-activity')).disabled = events === 0;
+}
+
+/** One JSON file: the activity, with the settings and history to read it by. Never the journal. */
+async function exportActivity() {
+  const [activity, settings, history] = await Promise.all([loadActivity(), loadSettings(), loadHistory()]);
+  const file = activityExport({ activity, settings, history, now: Date.now() });
+  const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 1)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `activity-${dayOf(Date.now())}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function askClearActivity() {
+  if (!confirm('Clear the activity kept in this browser?')) return;
+  // Through the worker, as History's clear is.
+  await chrome.runtime.sendMessage({ type: MESSAGE.clearActivity });
+  await showActivity();
+  saved('activity cleared');
+}
+
 // ── wire up ──────────────────────────────────────────────────────────────
 
 $('#add-site').addEventListener('submit', (e) => watchSite(/** @type {SubmitEvent} */ (e)));
@@ -299,12 +335,15 @@ $('#revert-words').addEventListener('click', revertWords);
 $('#export-journal').addEventListener('click', exportJournal);
 $('#clear-journal').addEventListener('click', askClearJournal);
 $('#clear-history').addEventListener('click', askClearHistory);
+$('#export-activity').addEventListener('click', exportActivity);
+$('#clear-activity').addEventListener('click', askClearActivity);
 onStoreChange((changes) => {
   if (changes.journal) showJournal();
   if (changes.signals || changes.rungs || changes.chosenUntil || changes.tabs || changes.settings) showNow();
   if (changes.history || changes.settings) showHistory();
   if (changes.settings) showSites();
   if (changes.words) showWords();
+  if (activityChanged(changes)) showActivitySoon();
 });
 // Time moves the readout (returns roll off, a rest arrives) without a
 // storage change; coming back to the page redraws it.
@@ -312,4 +351,4 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') Promise.all([showNow(), showHistory()]);
 });
 
-await Promise.all([initSettings(), showWords(), showSites(), showJournal(), showNow(), showHistory()]);
+await Promise.all([initSettings(), showWords(), showSites(), showJournal(), showNow(), showHistory(), showActivity()]);

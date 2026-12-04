@@ -36,18 +36,24 @@ import { ALIASES } from './sighting.js';
 
 /** @typedef {'veil' | 'pause'} AnsweredRung  a rung that asks for an answer */
 /**
- * left: when attention last went elsewhere from it, and what was owed before,
- * so a glance back can take that back.
- * @typedef {{ rung: AnsweredRung, seen: boolean, left?: { at: number, before: Owed | null } }} Up
+ * at: when it was drawn. left: when attention last went elsewhere from it,
+ * and what was owed before, so a glance back can take that back.
+ * @typedef {{ rung: AnsweredRung, seen: boolean, at: number, left?: { at: number, before: Owed | null } }} Up
  */
 /** @typedef {{ rung: AnsweredRung, site: string, since: number }} Owed  the rung left, on which site, and when */
 
 /**
  * A watched tab: which site and kind of page it is on, a fingerprint of the
  * page (to ignore repeat reports), since when its attention is unaccounted
- * (null when the tab is not visible and focused), and the rung it shows
+ * (null when the tab is not visible and focused), when its present stretch of
+ * attention began (`stretch`, null without one), and the rung it shows
  * unanswered, if any.
- * @typedef {{ site: string, kind: PageKind, key: string, since: number | null, up?: Up | null }} TabPlace
+ * `was` is the kind of page it was on before this one, and until when: a
+ * report about that page (how far it was scrolled) can arrive just after.
+ * @typedef {{
+ *   site: string, kind: PageKind, key: string, since: number | null, stretch?: number | null, up?: Up | null,
+ *   was?: { kind: PageKind, until: number },
+ * }} TabPlace
  */
 
 /**
@@ -137,7 +143,13 @@ export function onTabPage(state, tabId, sighting, key, now) {
   const arrived = attending && prev.site !== sighting.site;
   // A page alone does not keep the site seen (signals.js, onPage).
   countOutsideWindow(next, sighting.site, now, false, (s) => onPage(arrived ? onArrive(s, now) : s, sighting.kind, now));
-  next.tabs[tabId] = { site: sighting.site, kind: sighting.kind, key, since: attending ? now : null, ...(prev?.up ? { up: prev.up } : {}) };
+  // A new site in the same tab starts a new stretch of attention.
+  const stretch = attending ? (prev.site === sighting.site ? next.tabs[tabId].stretch ?? now : now) : null;
+  next.tabs[tabId] = {
+    site: sighting.site, kind: sighting.kind, key, since: attending ? now : null, stretch,
+    ...(prev?.up ? { up: prev.up } : {}),
+    ...(prev && prev.site === sighting.site ? { was: { kind: prev.kind, until: now } } : {}),
+  };
   return { state: next, site: sighting.site };
 }
 
@@ -161,7 +173,7 @@ export function onTabAttention(state, tabId, attending, now) {
     const { up } = tab;
     // Back within a glance, to the rung you left: nothing was owed for it.
     if (up?.left && now - up.left.at < GLANCE_SECONDS * 1000 && next.owed?.since === up.left.at && next.owed.site === tab.site) next.owed = up.left.before;
-    next.tabs[tabId] = { ...tab, since: now, ...(up ? { up: { rung: up.rung, seen: true } } : {}) };
+    next.tabs[tabId] = { ...tab, since: now, stretch: now, ...(up ? { up: { rung: up.rung, seen: true, at: up.at } } : {}) };
     return { state: next, site: tab.site };
   }
   if (!attending && tab.since != null) return { state: loseAttention(state, tabId, now), site: null };
@@ -178,10 +190,11 @@ export function onTabAttention(state, tabId, attending, now) {
 function loseAttention(state, tabId, now) {
   const next = settle(state, tabId, now);
   const before = next.owed;
+  const seen = !!next.tabs[tabId]?.up?.seen;
   leave(next, tabId, now);
   const up = next.tabs[tabId]?.up;
-  if (up && next.owed !== before) next.tabs[tabId] = { ...next.tabs[tabId], up: { ...up, left: { at: now, before } } };
-  next.tabs[tabId] = { ...next.tabs[tabId], since: null };
+  if (up && seen) next.tabs[tabId] = { ...next.tabs[tabId], up: { ...up, left: { at: now, before } } };
+  next.tabs[tabId] = { ...next.tabs[tabId], since: null, stretch: null };
   return next;
 }
 
@@ -347,13 +360,15 @@ export function forgetRested(before, after, now) {
  * @param {CoreState} state
  * @param {number | string} tabId
  * @param {Rung} rung
+ * @param {number} now
  * @returns {CoreState}
  */
-export function onRungShown(state, tabId, rung) {
+export function onRungShown(state, tabId, rung, now) {
   const tab = state.tabs[tabId];
   if (!tab || rung === 'whisper') return state;
   const next = copy(state);
-  next.tabs[tabId] = { ...tab, up: { rung: higher(tab.up?.rung, rung), seen: tab.since != null || !!tab.up?.seen } };
+  const up = higher(tab.up?.rung, rung);
+  next.tabs[tabId] = { ...tab, up: { rung: up, seen: tab.since != null || !!tab.up?.seen, at: up === tab.up?.rung ? tab.up.at : now } };
   return next;
 }
 
@@ -415,7 +430,8 @@ function settle(state, tabId, now) {
     const stayed = onStay(s, span, tab.kind, ended);
     return ended < now ? onArrive(stayed, now) : stayed;
   });
-  next.tabs[tabId] = { ...tab, since: now };
+  // Past the cap the stretch of attention ended where the span did; now is a new one.
+  next.tabs[tabId] = { ...tab, since: now, ...(ended < now ? { stretch: now } : {}) };
   return next;
 }
 

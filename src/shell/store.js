@@ -2,7 +2,8 @@
 // way into storage; nothing else in the extension calls chrome.storage.
 //
 //   storage.local    settings, signals, rungs, chosenUntil, owed, rotation, words, journal, history,
-//                    and the session carried across a self-reload, for a moment
+//                    activity (one key a day, activity:YYYY-MM-DD), and the session carried
+//                    across a self-reload, for a moment
 //   storage.session  tabs (where each watched tab is), pageSalt, the loaded stamp (cleared when the browser closes)
 //
 //   CoreState == signals + rungs + chosenUntil + owed (local) + tabs (session)
@@ -12,12 +13,15 @@
 
 import { normalizeSettings } from '../core/settings.js';
 import { readState, withoutCovers } from '../core/state.js';
-import { readHistory } from '../core/history.js';
+import { readHistory, dayOf, lastDays, KEEP_DAYS } from '../core/history.js';
+import { addToDay, readDay } from '../core/activity.js';
 
 /** @typedef {import('../core/state.js').CoreState} CoreState */
 /** @typedef {import('../core/settings.js').Settings} Settings */
 /** @typedef {import('../core/history.js').History} History */
 /** @typedef {{ at: number, line: string }} JournalLine */
+/** @typedef {import('../core/activity.js').ActivityEvent} ActivityEvent */
+/** @typedef {import('../core/activity.js').ActivityDay} ActivityDay */
 
 const local = () => chrome.storage.local;
 const session = () => chrome.storage.session;
@@ -122,6 +126,57 @@ export async function loadHistory() {
 
 export async function clearHistory() {
   await local().remove('history');
+}
+
+// ── activity ─────────────────────────────────────────────────────────────
+
+/** Each day's activity has its own key, so a write touches only today's. */
+const ACTIVITY = 'activity:';
+
+/**
+ * Add events to their days. The first write of a day drops days past
+ * KEEP_DAYS, so the log is pruned as it is written.
+ * @param {ActivityEvent[]} events
+ * @param {number} now
+ */
+export async function addActivity(events, now) {
+  if (!events.length) return;
+  /** @type {Record<string, ActivityEvent[]>} */
+  const byDay = {};
+  for (const e of events) (byDay[ACTIVITY + dayOf(e.at)] ??= []).push(e);
+  const stored = await local().get(Object.keys(byDay));
+  if (Object.keys(byDay).some((key) => !(key in stored))) await pruneActivity(now);
+  /** @type {Record<string, ActivityDay>} */
+  const write = {};
+  for (const [key, list] of Object.entries(byDay)) write[key] = addToDay(stored[key] && readDay(stored[key]), list);
+  await local().set(write);
+}
+
+/** @param {number} now */
+async function pruneActivity(now) {
+  const oldest = ACTIVITY + lastDays(now, KEEP_DAYS)[0];
+  const old = Object.keys(await local().get(null)).filter((key) => key.startsWith(ACTIVITY) && key < oldest);
+  if (old.length) await local().remove(old);
+}
+
+/**
+ * Every day of activity kept, oldest first.
+ * @returns {Promise<Record<string, ActivityDay>>} by day, "YYYY-MM-DD"
+ */
+export async function loadActivity() {
+  const all = await local().get(null);
+  return Object.fromEntries(Object.keys(all).filter((key) => key.startsWith(ACTIVITY)).sort()
+    .map((key) => [key.slice(ACTIVITY.length), readDay(all[key])]));
+}
+
+/** Did any day of activity change? @param {Record<string, unknown>} changes  from onStoreChange */
+export function activityChanged(changes) {
+  return Object.keys(changes).some((key) => key.startsWith(ACTIVITY));
+}
+
+export async function clearActivity() {
+  const keys = Object.keys(await local().get(null)).filter((key) => key.startsWith(ACTIVITY));
+  if (keys.length) await local().remove(keys);
 }
 
 // ── session ──────────────────────────────────────────────────────────────

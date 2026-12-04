@@ -138,3 +138,33 @@ test('a carried session comes back with no tab showing a rung: every overlay lef
   assert.equal(session.data().tabs[1].site, 'x.com');
   assert.equal(session.data().pageSalt, 's');
 });
+
+test('activity: one key a day, pruned past 30 days as a new day is first written, read back in order, cleared', async () => {
+  const day = (iso) => new Date(`${iso}T12:00:00`).getTime();
+  const e = (at) => ({ at, site: 'x.com', kind: 'scroll', screens: 1 });
+  await local.set({ 'activity:2026-10-01': { events: [e(day('2026-10-01'))], dropped: 0 }, journal: [{ at: 1, line: 'mine' }] });
+  await store.addActivity([e(day('2026-12-03')), e(day('2026-12-04')), e(day('2026-12-04') + 1)], day('2026-12-04'));
+  const keys = Object.keys(local.data()).sort();
+  assert.deepEqual(keys, ['activity:2026-12-03', 'activity:2026-12-04', 'journal'], 'the old day is gone; the journal is not touched');
+  await store.addActivity([e(day('2026-12-04') + 2)], day('2026-12-04'));
+  const activity = await store.loadActivity();
+  assert.deepEqual(Object.keys(activity), ['2026-12-03', '2026-12-04']);
+  assert.equal(activity['2026-12-04'].events.length, 3);
+  assert.equal(store.activityChanged({ 'activity:2026-12-04': {} }), true);
+  assert.equal(store.activityChanged({ history: {} }), false);
+  await store.clearActivity();
+  assert.deepEqual(Object.keys(local.data()), ['journal']);
+});
+
+test('activity: the 30th day back stays, the 31st goes', async () => {
+  const day = (iso) => new Date(`${iso}T12:00:00`).getTime();
+  const e = (at) => ({ at, site: 'x.com', kind: 'scroll', screens: 1, ms: 60_000 });
+  await local.set({ 'activity:2026-11-04': { events: [e(day('2026-11-04'))], dropped: 0 }, 'activity:2026-11-05': { events: [e(day('2026-11-05'))], dropped: 0 } });
+  await store.addActivity([e(day('2026-12-04'))], day('2026-12-04'));
+  assert.deepEqual(Object.keys(local.data()).sort(), ['activity:2026-11-05', 'activity:2026-12-04']);
+});
+
+test('activity: nothing to add writes nothing', async () => {
+  await store.addActivity([], Date.now());
+  assert.deepEqual(local.data(), {});
+});
