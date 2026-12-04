@@ -21,7 +21,7 @@ const yt = (kind = 'feed') => ({ site: 'youtube.com', kind });
 function veiledX(now = T0) {
   let state = onTabPage(emptyState(), 1, x(), 'home', now).state;
   state = onTabAttention(state, 1, true, now).state;
-  return onRungShown(state, 1, 'veil');
+  return onRungShown(state, 1, 'veil', T0);
 }
 
 test('a rung steps up one: veil to pause, and the pause stays the pause', () => {
@@ -34,7 +34,7 @@ test('a rung steps up one: veil to pause, and the pause stays the pause', () => 
 
 test('a veil drawn on a tab with attention is up and seen; nothing is owed while it stays', () => {
   const state = veiledX();
-  assert.deepEqual(state.tabs[1].up, { rung: 'veil', seen: true });
+  assert.deepEqual(state.tabs[1].up, { rung: 'veil', seen: true, at: T0 });
   assert.equal(state.owed, null);
   assert.equal(owedDue(state, 1, T0 + 1000).governs, false);
 });
@@ -68,7 +68,7 @@ test('a page changing in a background tab (autoplay) leaves no veil you are look
   let state = onTabPage(emptyState(), 2, yt('item'), 'v1', T0).state; // music, in the background
   state = onTabPage(state, 1, x(), 'home', T0).state;
   state = onTabAttention(state, 1, true, T0).state;
-  state = onRungShown(state, 1, 'veil');
+  state = onRungShown(state, 1, 'veil', T0);
   state = onTabPage(state, 2, yt('item'), 'v2', T0 + 60_000).state;
   assert.equal(state.owed, null);
   assert.equal(state.tabs[1].up?.rung, 'veil');
@@ -92,12 +92,12 @@ test('going to another page in the veiled tab, or off the watched sites, leaves 
 
 test('a veil drawn in a tab that never had attention was never in front of anyone: leaving it owes nothing', () => {
   let state = onTabPage(emptyState(), 1, x('item'), 'p', T0).state; // a background tab
-  state = onRungShown(state, 1, 'veil');
-  assert.deepEqual(state.tabs[1].up, { rung: 'veil', seen: false });
+  state = onRungShown(state, 1, 'veil', T0);
+  assert.deepEqual(state.tabs[1].up, { rung: 'veil', seen: false, at: T0 });
   state = onTabPage(state, 2, x('item'), 'q', T0 + 1000).state;
   state = onTabAttention(state, 2, true, T0 + 1000).state;
   assert.equal(state.owed, null);
-  assert.deepEqual(state.tabs[1].up, { rung: 'veil', seen: false }, 'still drawn, still unseen');
+  assert.deepEqual(state.tabs[1].up, { rung: 'veil', seen: false, at: T0 }, 'still drawn, still unseen');
   state = onTabAttention(state, 1, true, T0 + 2000).state; // now you look at it
   state = onTabAttention(state, 1, false, T0 + 3000).state; // and leave it
   assert.equal(state.owed?.rung, 'veil', 'once seen, leaving it is owed');
@@ -119,7 +119,7 @@ test('back to the tab whose veil you left, past a glance: it steps up to the pau
   let state = onTabAttention(veiledX(), 1, false, T0 + 1000).state;
   state = onTabAttention(state, 1, true, T0 + 1000 + away).state;
   assert.equal(owedDue(state, 1, T0 + 1000 + away).show, 'pause');
-  state = onRungShown(state, 1, 'pause');
+  state = onRungShown(state, 1, 'pause', T0);
   state = onTabAttention(state, 1, false, T0 + 2000 + away).state;
   assert.equal(state.owed?.rung, 'pause');
   state = onTabAttention(state, 1, true, T0 + 2000 + 2 * away).state;
@@ -132,7 +132,7 @@ test('a glance away and back to the same tab leaves nothing: the address bar, a 
   assert.equal(state.owed?.rung, 'veil', 'owed while away');
   state = onTabAttention(state, 1, true, T0 + 1000 + GLANCE_SECONDS * 1000 - 1).state;
   assert.equal(state.owed, null, 'back within a glance: nothing owed');
-  assert.deepEqual(state.tabs[1].up, { rung: 'veil', seen: true });
+  assert.deepEqual(state.tabs[1].up, { rung: 'veil', seen: true, at: T0 });
 });
 
 test('a glance takes back only its own leaving: what was owed before stays, and a pause drawn elsewhere meanwhile is owed', () => {
@@ -140,7 +140,7 @@ test('a glance takes back only its own leaving: what was owed before stays, and 
   let state = onTabPage(emptyState(), 2, yt(), 'h', T0).state;
   state = onRungShown(onTabAttention(state, 2, true, T0).state, 2, 'pause');
   state = onTabClosed(state, 2, T0 + 1000);
-  state = onRungShown(onTabAttention(onTabPage(state, 1, x(), 'h', T0 + 2000).state, 1, true, T0 + 2000).state, 1, 'pause');
+  state = onRungShown(onTabAttention(onTabPage(state, 1, x(), 'h', T0 + 2000).state, 1, true, T0 + 2000).state, 1, 'pause', T0);
   state = onTabAttention(state, 1, false, T0 + 3000).state;
   state = onTabAttention(state, 1, true, T0 + 4000).state;
   assert.deepEqual(state.owed, { rung: 'pause', site: 'youtube.com', since: T0 + 1000 }, 'the glance took back only its own');
@@ -148,7 +148,7 @@ test('a glance takes back only its own leaving: what was owed before stays, and 
   // Away to another watched tab, which draws the pause; back within a glance: the pause there was left.
   state = onTabAttention(veiledX(T0 + 20_000), 1, false, T0 + 21_000).state;
   state = onTabAttention(onTabPage(state, 3, yt(), 'h', T0 + 21_000).state, 3, true, T0 + 21_000).state;
-  state = onRungShown(state, 3, 'pause');
+  state = onRungShown(state, 3, 'pause', T0);
   state = onTabAttention(state, 1, true, T0 + 23_000).state;
   assert.equal(state.owed?.rung, 'pause');
   assert.equal(state.owed?.site, 'youtube.com');
@@ -172,7 +172,7 @@ test('a self-reload takes every cover off its page', () => {
 
 test('attention arriving on a tab that shows a veil makes it seen', () => {
   let state = onTabPage(emptyState(), 1, x('item'), 'p', T0).state;
-  state = onRungShown(state, 1, 'veil');
+  state = onRungShown(state, 1, 'veil', T0);
   state = onTabAttention(state, 1, true, T0 + 1000).state;
   assert.equal(state.tabs[1].up?.seen, true);
   state = onTabAttention(state, 1, false, T0 + 2000).state;
@@ -182,12 +182,12 @@ test('attention arriving on a tab that shows a veil makes it seen', () => {
 test('a pause left is owed as the pause; a veil left after it lowers neither the rung nor moves its site', () => {
   let state = onTabPage(emptyState(), 1, x(), 'h', T0).state;
   state = onTabAttention(state, 1, true, T0).state;
-  state = onRungShown(state, 1, 'pause');
+  state = onRungShown(state, 1, 'pause', T0);
   state = onTabAttention(state, 1, false, T0 + 1000).state;
   assert.equal(state.owed?.rung, 'pause');
   state = onTabPage(state, 2, yt(), 'h', T0 + 2000).state;
   state = onTabAttention(state, 2, true, T0 + 2000).state;
-  state = onRungShown(state, 2, 'veil');
+  state = onRungShown(state, 2, 'veil', T0);
   state = onTabAttention(state, 2, false, T0 + 3000).state;
   assert.equal(state.owed?.rung, 'pause');
   assert.equal(state.owed?.site, 'x.com', 'the line names the rung that was left, where it was');
@@ -197,7 +197,7 @@ test('while owed, a tab already showing the pause is not sent it again; the owed
   let state = onTabAttention(veiledX(), 1, false, T0 + 1000).state;
   state = onTabPage(state, 2, yt(), 'h', T0 + 2000).state;
   state = onTabAttention(state, 2, true, T0 + 2000).state;
-  state = onRungShown(state, 2, 'pause');
+  state = onRungShown(state, 2, 'pause', T0);
   const again = owedDue(state, 2, T0 + 3000);
   assert.equal(again.governs, true);
   assert.equal(again.show, null);
@@ -210,7 +210,7 @@ test('an answer on any tab clears it: a practice, a chosen window, Keep watching
     (s) => onChosenWindow(s, T0 + 2000, 15),
     (s) => onKeepWatching(s, 'youtube.com', T0 + 2000),
   ]) {
-    const after = answer(onRungShown(onTabAttention(onTabPage(owing, 2, yt(), 'h', T0 + 2000).state, 2, true, T0 + 2000).state, 2, 'pause'));
+    const after = answer(onRungShown(onTabAttention(onTabPage(owing, 2, yt(), 'h', T0 + 2000).state, 2, true, T0 + 2000).state, 2, 'pause', T0));
     assert.equal(after.owed, null);
     assert.equal(after.tabs[2].up, null, 'no rung still up can be left after an answer');
     assert.equal(owedDue(after, 2, T0 + 3000).governs, false);
@@ -267,15 +267,15 @@ test('an owed cue says so honestly in its quiet line; the top-rung setting still
 });
 
 test('in-page navigation under a pause owes it, and keeps it up: the cover is still on the page, so it is not sent again', () => {
-  let state = onRungShown(onTabAttention(onTabPage(emptyState(), 1, x(), 'h', T0).state, 1, true, T0).state, 1, 'pause');
+  let state = onRungShown(onTabAttention(onTabPage(emptyState(), 1, x(), 'h', T0).state, 1, true, T0).state, 1, 'pause', T0);
   state = onTabPage(state, 1, x(), 'back', T0 + 1000).state; // Back, under the cover
   assert.equal(state.owed?.rung, 'pause');
-  assert.deepEqual(state.tabs[1].up, { rung: 'pause', seen: true });
+  assert.deepEqual(state.tabs[1].up, { rung: 'pause', seen: true, at: T0 });
   assert.equal(owedDue(state, 1, T0 + 1000).show, null);
 });
 
 test('a fresh page (a new document) has no cover: a seen rung on it is owed and no longer up', () => {
-  let state = onRungShown(onTabAttention(onTabPage(emptyState(), 1, x(), 'h', T0).state, 1, true, T0).state, 1, 'pause');
+  let state = onRungShown(onTabAttention(onTabPage(emptyState(), 1, x(), 'h', T0).state, 1, true, T0).state, 1, 'pause', T0);
   state = onFreshPage(state, 1, T0 + 1000);
   assert.equal(state.tabs[1].up, null);
   assert.equal(state.owed?.rung, 'pause');
@@ -287,7 +287,7 @@ test('a rest is forgotten only when the change left nothing of its own', () => {
   const owing = onTabClosed(veiledX(), 1, T0 + 1000);
   const later = T0 + 1000 + 30 * MIN;
   let fresh = onTabPage(owing, 2, yt(), 'h', later).state;
-  fresh = onRungShown(onTabAttention(fresh, 2, true, later).state, 2, 'veil');
+  fresh = onRungShown(onTabAttention(fresh, 2, true, later).state, 2, 'veil', T0);
   const leftAgain = onTabClosed(fresh, 2, later + 1000);
   const settled = forgetRested(owing, leftAgain, later + 1000);
   assert.deepEqual(settled.owed, { rung: 'veil', site: 'youtube.com', since: later + 1000 }, 'the new leaving stands');

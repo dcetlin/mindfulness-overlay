@@ -76,33 +76,33 @@ flowchart TD
 
 | Arrow | Proof |
 |---|---|
-| tabs.onUpdated → seePage | `src/shell/background.js:64–65` |
-| page.js report → attend | `src/shell/page.js:97`, `src/shell/background.js:80–81` |
-| alarm → tick | `src/shell/background.js:72–73` |
-| tabs.onRemoved → update(onTabClosed) | `src/shell/background.js:68–69` |
-| seePage and attend → toSighting, pageKey | `src/shell/background.js:108–109, 125–126` |
-| seePage, attend, tick → update | `src/shell/background.js:110, 127, 145` |
-| update → change | `src/shell/background.js:214–217` |
-| change → onTabPage, onTabAttention, onTick | `src/shell/background.js:111, 133–134, 146` |
-| → countOutsideWindow, directly or through settle | `src/core/state.js:139, 160` (directly); `:132, 179, 215, 229` (settle) → `:414` |
-| countOutsideWindow → onPage, onArrive, onStay | `src/core/state.js:139, 160, 415` (the change each passes), `:393–397` (where it is applied) |
-| update → limitsFor → rungDue | `src/shell/background.js:239`; `src/core/settings.js:74–76` |
-| rungDue → signalValues → driftOf → nextRung → rungFor | `src/core/state.js:288–291`; `src/core/drift.js:78` |
-| show → sendCue → cueFor | `src/shell/background.js:235, 241, 246, 291`; `src/core/cue.js:126, 153` |
-| MESSAGE.cue → page.js → overlay show | `src/shell/background.js:293–296`; `src/shell/page.js:121` |
+| tabs.onUpdated → seePage | `src/shell/background.js:65–66` |
+| page.js report → attend | `src/shell/page.js:100`, `src/shell/background.js:81–82` |
+| alarm → tick | `src/shell/background.js:73–74` |
+| tabs.onRemoved → update(onTabClosed) | `src/shell/background.js:69–70` |
+| seePage and attend → toSighting, pageKey | `src/shell/background.js:113–114, 130–131` |
+| seePage, attend, tick → update | `src/shell/background.js:115, 132, 150` |
+| update → change | `src/shell/background.js:247–250` |
+| change → onTabPage, onTabAttention, onTick | `src/shell/background.js:116, 138–139, 151` |
+| → countOutsideWindow, directly or through settle | `src/core/state.js:145, 172` (directly); `:138, 191, 228, 242` (settle) → `:429` |
+| countOutsideWindow → onPage, onArrive, onStay | `src/core/state.js:145, 172, 430` (the change each passes), `:408–412` (where it is applied) |
+| update → limitsFor → rungDue | `src/shell/background.js:274`; `src/core/settings.js:74–76` |
+| rungDue → signalValues → driftOf → nextRung → rungFor | `src/core/state.js:301–304`; `src/core/drift.js:78` |
+| show → sendCue → cueFor | `src/shell/background.js:270, 276, 281, 341`; `src/core/cue.js:132, 159` |
+| MESSAGE.cue → page.js → overlay show | `src/shell/background.js:343–346`; `src/shell/page.js:180` |
 | show → the three rungs | `src/overlay/overlay.js:112, 116, 117` |
 | showVeil → takePractice; showPause → holdRing → afterwards → showChoice | `src/overlay/overlay.js:328, 335, 416–418, 613` |
 | choice → page.js send | `src/overlay/overlay.js:353, 393, 417, 596, 629`; `src/shell/page.js:39` |
-| MESSAGE.practice → practice → onPractice → afterPractice | `src/shell/background.js:83–84, 156`; `src/core/state.js:243` |
-| MESSAGE.keepWatching → keepWatching → onKeepWatching → kept + 1, tallyKeepWatching | `src/shell/background.js:86–87, 166–170`; `src/core/state.js:256`; `src/core/signals.js:168` |
-| MESSAGE.chosenWindow → chooseWindow → onChosenWindow → onPractice | `src/shell/background.js:89–90, 184`; `src/core/state.js:271` |
-| update → owedDue → owedNow, stepUp; the cue's quiet line → owedLine | `src/shell/background.js:232–236`; `src/core/state.js:303, 320, 323`; `src/core/drift.js:66, 93`; `src/core/cue.js:153` |
-| overlay show → reply shown → onRungShown, or onRungMissed | `src/overlay/overlay.js:105–120`; `src/shell/page.js:120–125`; `src/shell/background.js:246–253, 300`; `src/core/state.js:352, 369` |
-| attention lost, or ended by another tab gaining it → loseAttention → leave → owe; another page → owe (the cover stays); a tab closed, a fresh page → drop | `src/core/state.js:136, 159, 167, 178, 200, 230, 432, 446, 459` |
-| page.js report → attend: places only a tab not yet known; a fresh page (or one back from the back-forward cache) → onFreshPage | `src/shell/page.js:94–97, 105–111`; `src/shell/background.js:133`; `src/core/state.js:197` |
-| a self-reload → takeCarried → withoutCovers | `src/shell/store.js:181`; `src/core/state.js:470` |
-| update → forgetRested (a rest measured from before the change) | `src/shell/background.js:218`; `src/core/state.js:339` |
-| practice, chosen window, Keep watching → answered (nothing owed) | `src/core/state.js:242, 257, 479` |
+| MESSAGE.practice → practice → onPractice → afterPractice | `src/shell/background.js:84–85, 162`; `src/core/state.js:256` |
+| MESSAGE.keepWatching → keepWatching → onKeepWatching → kept + 1, tallyKeepWatching | `src/shell/background.js:87–88, 175–180`; `src/core/state.js:269`; `src/core/signals.js:168` |
+| MESSAGE.chosenWindow → chooseWindow → onChosenWindow → onPractice | `src/shell/background.js:90–91, 193`; `src/core/state.js:284` |
+| update → owedDue → owedNow, stepUp; the cue's quiet line → owedLine | `src/shell/background.js:267–271`; `src/core/state.js:316, 333, 336`; `src/core/drift.js:66, 93`; `src/core/cue.js:159` |
+| overlay show → reply shown → onRungShown, or onRungMissed | `src/overlay/overlay.js:105–120`; `src/shell/page.js:179–184`; `src/shell/background.js:281–288, 350`; `src/core/state.js:366, 384` |
+| attention lost, or ended by another tab gaining it → loseAttention → leave → owe; another page → owe (the cover stays); a tab closed, a fresh page → drop | `src/core/state.js:142, 171, 179, 190, 213, 243, 448, 462, 475` |
+| page.js report → attend: places only a tab not yet known; a fresh page (or one back from the back-forward cache) → onFreshPage | `src/shell/page.js:97–100, 164–170`; `src/shell/background.js:138`; `src/core/state.js:210` |
+| a self-reload → takeCarried → withoutCovers | `src/shell/store.js:236`; `src/core/state.js:486` |
+| update → forgetRested (a rest measured from before the change) | `src/shell/background.js:251`; `src/core/state.js:352` |
+| practice, chosen window, Keep watching → answered (nothing owed) | `src/core/state.js:255, 270, 495` |
 
 ## Keeping current
 
@@ -122,15 +122,112 @@ flowchart TD
 
 | Arrow | Proof |
 |---|---|
-| onInstalled, onStartup → loaded, syncSites | `src/shell/background.js:48–56` |
-| loaded → takeCarried, note the stamp, keep the alarm (unpacked only) | `src/shell/current.js:24–30`; `src/shell/store.js:147–182` |
+| onInstalled, onStartup → loaded, syncSites | `src/shell/background.js:49–57` |
+| loaded → takeCarried, note the stamp, keep the alarm (unpacked only) | `src/shell/current.js:24–30`; `src/shell/store.js:202–237` |
 | syncSites → registerSites → executeScript into open watched tabs | `src/shell/sites.js:26, 41–47` |
-| alarm 'current' → check | `src/shell/background.js:74` |
+| alarm 'current' → check | `src/shell/background.js:75` |
 | check → readStamp → reloadDue → carrySession → runtime.reload | `src/shell/current.js:33–43, 49–56`; `src/core/stamp.js:22, 29, 43, 59` |
-| new page script → ARRIVED → old copy live() → standDown → overlay off | `src/shell/page.js:27, 66–76, 113–114`; `src/overlay/overlay.js:123–125` |
-| MESSAGE.cue → settleCue → the rungs | `src/shell/page.js:121`; `src/overlay/overlay.js:61, 81, 91, 105` |
+| new page script → ARRIVED → old copy live() → standDown → overlay off | `src/shell/page.js:27, 66–76, 172–173`; `src/overlay/overlay.js:123–125` |
+| MESSAGE.cue → settleCue → the rungs | `src/shell/page.js:180`; `src/overlay/overlay.js:61, 81, 91, 105` |
 
 The stamp is the commit the folder is checked out at: `.git/HEAD`, resolved through its ref (or `packed-refs`). A pull that changes any file moves it, so one read of two small files stands for every file. Only an unpacked install (`management.getSelf().installType === 'development'`) checks it; a folder that is not a git checkout has no stamp and never reloads, and neither does one with a rebase stopped part way (`UNSETTLED`), whose HEAD has moved before its files are whole. The stamp read at load lives in `storage.session`, since the worker stops between events and a variable would be gone. A reload clears `storage.session`, so the tabs and the page salt are carried across it in `storage.local`; without that, every open watched tab would count its page again. It is the one time the salt and the page keys touch disk: for the second or two the reload takes, taken back and deleted on the next load, and dropped unread if older than a minute. The new page script says it has arrived only where an overlay is already on the page, so a page hears nothing it couldn't already see.
+
+## The activity log
+
+The tally says how much; the activity log says in what order. Each change of the core state is read as events by one pure function, `eventsOf(before, after, shown, answer)`, the way `tallyUpdate` reads it as counts. It reads the state as the change left it, before any rung is drawn, so a rung left and another shown in the same step are both seen. Scroll is the one event the state doesn't hold: the page script sums how far you scrolled over each minute with attention, and the worker keeps it only for a feed.
+
+What goes where. Everything inside the page stays there; only the messages on the arrows leave it, and the address stops at the sighting gate.
+
+```mermaid
+flowchart LR
+  subgraph PAGE["a watched page: page.js"]
+    STAY["stays here, never sent:<br/>addresses · titles · page text ·<br/>what you type · where you scrolled to"]
+    ATT["attention: yes / no<br/>(fresh: a new document)"]
+    SCR["scroll: screen-heights,<br/>and over how long"]
+    CH["choice: a practice ·<br/>Keep watching · back on purpose"]
+  end
+  TAB["tabs.onUpdated: the address"] --> GATE["sighting gate:<br/>site + kind of page"]
+  subgraph WORKER["service worker"]
+    GATE --> UPD["update: before → change"]
+    ATT --> GATE
+    CH --> UPD
+    UPD --> EV["eventsOf: arrive · rung ·<br/>answer · rest · focus"]
+    SCR --> SE["scrolled: on a feed?<br/>(the page counts only with attention)<br/>→ scrollEvent"]
+  end
+  EV --> ST[("storage.local<br/>activity:YYYY-MM-DD<br/>≤ 2,000 a day · 30 days")]
+  SE --> ST
+  ST --> EX["settings page: Export →<br/>activity + settings + history<br/>(never the journal)"]
+```
+
+What each event holds. Every event has a time, a watched site (none for a rest) and a kind; nothing else about a page.
+
+```mermaid
+classDiagram
+  direction LR
+  class event {
+    at  epoch ms
+    site  watched site, or null
+    kind
+  }
+  class arrive {
+    page  item · search · feed
+    from  watched site attention was last on
+    gapMs  since it left there
+  }
+  class rung {
+    rung  whisper · veil · pause
+    signal  chain · dwell · returns · hops, or null
+    value  the signal's value, or null
+    owed  true when it steps up what was left
+  }
+  class answer {
+    rung  veil · pause
+    how  a practice · kept · chosen · dodged
+    ms  from drawn to answered, or to left
+  }
+  class rest {
+    since  when attention left every watched site
+  }
+  class focus {
+    ms  how long the stretch of attention lasted
+  }
+  class scroll {
+    screens  screen-heights, to 0.1
+    ms  over how long, a minute at most
+  }
+  event <|-- arrive
+  event <|-- rung
+  event <|-- answer
+  event <|-- rest
+  event <|-- focus
+  event <|-- scroll
+```
+
+A route the export lets you map: the dodge, and what met it. Synthetic, one event per box, times of day as they'd be read.
+
+```mermaid
+flowchart LR
+  R["21:02 rest<br/>since 18:40"] --> A["21:02 arrive x.com · feed<br/>from youtube.com · gap 2 h 22 min"]
+  A --> S["21:03–21:07 scroll<br/>6.4 · 9.1 · 4.0 · 7.2 · 5.5 screens"]
+  S --> P["21:08–21:11 arrive x.com · item ×5<br/>from x.com · gap 0"]
+  P --> V["21:11 rung veil<br/>chain 5"]
+  V --> F["21:11 focus x.com<br/>9 min"]
+  F --> D["21:11 answer dodged<br/>after 4 s"]
+  D --> Y["21:11 arrive youtube.com · feed<br/>from x.com · gap 0"]
+  Y --> PZ["21:11 rung pause<br/>owed"]
+  PZ --> B["21:12 answer breath<br/>after 38 s"]
+```
+
+From events like these: which site leads to which (`arrive.from`), how long a move takes (`gapMs`), how veils end (`answer.how`) and how fast (`answer.ms`), how far a feed pulls before a rung (`scroll`), and at what time of day (`at`).
+
+| Arrow | Proof |
+|---|---|
+| update → changed → eventsOf → logActivity → addActivity | `src/shell/background.js:259, 295, 304`; `src/core/activity.js:72` |
+| an answer, and to which rung; a dodge, once leaving stands | `src/shell/background.js:164, 179, 201`; `src/core/activity.js:75, 86–108, 134` |
+| arrive, rest, from where and the gap; a stretch's end | `src/core/activity.js:111–119, 148, 161` |
+| page.js scroll → flushScroll (a minute, a look away, an in-page navigation) → MESSAGE.scroll → scrolled → scrolledOn, scrollEvent | `src/shell/page.js:95, 135, 144, 155, 156`; `src/shell/background.js:93–95, 215`; `src/core/activity.js:183, 197` |
+| addActivity → addToDay; prune | `src/shell/store.js:142, 156`; `src/core/activity.js:211` |
+| Export → activityExport; Clear → clearActivity | `src/shell/options/options.js:307, 318`; `src/core/activity.js:233`; `src/shell/background.js:97`; `src/shell/store.js:177` |
 
 ## Levels of scale, as nested centers
 
@@ -173,19 +270,19 @@ flowchart LR
 |---|---|---|
 | Levels of scale | manifest → three folders named for what they may touch → modules → sections within a module → pure `(state, …, now)` functions. The overlay has its own middle level: a stage, then one group per rung. | `test/layers.test.js:1–6`; `src/overlay/overlay.js:133, 298, 313, 401, 604`; `src/core/signals.js:82–115` |
 | Strong centers | `vocabulary.js` is the glossary everything names itself from; `background.js` is the shell's center; `CoreState` names what the core holds. | `src/core/vocabulary.js:1–11`; `src/shell/background.js:1–4`; `src/core/state.js:3` |
-| Thick boundaries | Inbound: the URL stops at the sighting. Outbound: every message type is a `MESSAGE` name, and choices that cross are separate from dismissals that stay in the page. Storage: one module. Look: a closed shadow root. Into the overlay: every cue settled against what ships, by one rule. | `src/core/sighting.js:90–95`; `src/core/cue.js:39–46, 96–102`; `test/core/gate.test.js`; `src/shell/store.js:1–2`; `src/overlay/overlay.js:141`; the overlay's own gate, `src/overlay/overlay.js:48–91` |
-| Alternating repetition | The same event shape at each scale, each with its own difference: `onPage` / `onArrive` / `onStay` in signals; `onTabPage` / `onTabAttention` / `onTick` / `onTabClosed` in state. | `src/core/signals.js:82, 96, 112`; `src/core/state.js:127, 152, 210, 227` |
-| Positive space | What sits between modules is shaped: `Cue`, `Offer`, `Choice`, `Dismissal`, `Message`; storage keys behind named accessors. | `src/core/cue.js:72–108`; `src/shell/store.js:25–139` |
-| Good shape | A record in, a record out; `cueFor` takes one object; the overlay's rungs each take `(stage, cue)`. | `src/core/cue.js:123`; `src/overlay/overlay.js:301, 321, 409` |
-| Local symmetries | `afterRest` / `afterPractice`; `loadX` / `saveX` in the store; `showWhisper` / `showVeil` / `showPause`. | `src/core/signals.js:65, 145`; `src/shell/store.js:28–68`; `src/overlay/overlay.js:301, 321, 409` |
+| Thick boundaries | Inbound: the URL stops at the sighting. Outbound: every message type is a `MESSAGE` name, and choices that cross are separate from dismissals that stay in the page. Storage: one module. Look: a closed shadow root. Into the overlay: every cue settled against what ships, by one rule. | `src/core/sighting.js:90–95`; `src/core/cue.js:42–51, 101–107`; `test/core/gate.test.js`; `src/shell/store.js:1–2`; `src/overlay/overlay.js:141`; the overlay's own gate, `src/overlay/overlay.js:48–91` |
+| Alternating repetition | The same event shape at each scale, each with its own difference: `onPage` / `onArrive` / `onStay` in signals; `onTabPage` / `onTabAttention` / `onTick` / `onTabClosed` in state. | `src/core/signals.js:82, 96, 112`; `src/core/state.js:133, 164, 223, 240` |
+| Positive space | What sits between modules is shaped: `Cue`, `Offer`, `Choice`, `Dismissal`, `Message`; storage keys behind named accessors. | `src/core/cue.js:77–114`; `src/shell/store.js:29–194` |
+| Good shape | A record in, a record out; `cueFor` takes one object; the overlay's rungs each take `(stage, cue)`. | `src/core/cue.js:129`; `src/overlay/overlay.js:301, 321, 409` |
+| Local symmetries | `afterRest` / `afterPractice`; `loadX` / `saveX` in the store; `showWhisper` / `showVeil` / `showPause`. | `src/core/signals.js:65, 145`; `src/shell/store.js:32–72`; `src/overlay/overlay.js:301, 321, 409` |
 | Deep interlock | Words groups are the rungs, practices and moments (`GROUPS`); the veil shows the cue's offers, featuring one by the words' own rotation; step away is a walk; a passed pause is a breath practice; every practice ends in its afterwards, and walk's old setting became one case of it. | `src/core/words.js:20`; `src/overlay/overlay.js:333, 624–629, 417` |
 | Contrast | The core has no `chrome.*` and no DOM; the overlay has the DOM and no `chrome.*`; the shell is all `chrome.*`. | `test/layers.test.js:18–31` |
 | Gradients | Rungs at 1× / 1.5× / 2×; the cover's `dim` → `dark`; the cost of passing grows: nothing → a few seconds → a breath. | `src/core/vocabulary.js:58`; `src/overlay/overlay.css` (`.cover.dim`, `.cover.dark`) |
 | Roughness | `kindOf`'s path heuristics; a pause may replace an unanswered veil; `topRung: 'invite'`. | `src/core/sighting.js:78–82`; `src/overlay/overlay.js:113–115`; `src/core/settings.js:30` |
 | Echoes | `==` equations across vocabulary, sighting, settings, state, cue, store and overlay; the README's rung costs match the code. | `src/core/cue.js:3–15`; `src/core/state.js:3`; `src/overlay/overlay.js:8–10` |
-| The void | Core files of 61–211 lines, most under 140, and `state.js` at 489, which now holds the tabs and what they owe (a candidate to split, at `owed`); section rules in background, store and overlay; the overlay's CSS in its own file. | `src/overlay/overlay.css`; `src/shell/store.js:25` |
-| Simplicity and inner calm | No build step. One path through `update()`: load → change → find rungs due (a rung owed first) → show them → tally the day and what was drawn → save the signals and the tally in one `storage.local` write → keep the alarm. | `src/shell/background.js:214–260` |
-| Not-separateness | The overlay speaks only words from the words system (its own lines are the moments `choose`, `thanks`, `leave`); nothing dead-ends (the old `'back'` choice is gone). Practice labels and hints are fixed text, named once. | `src/core/vocabulary.js:38`; `src/overlay/overlay.js:614, 585, 639`; `src/core/cue.js:56–69` |
+| The void | Core files of 61–239 lines, most under 140, and `state.js` at 505, which now holds the tabs and what they owe (a candidate to split, at `owed`); section rules in background, store and overlay; the overlay's CSS in its own file. | `src/overlay/overlay.css`; `src/shell/store.js:29` |
+| Simplicity and inner calm | No build step. One path through `update()`: load → change → find rungs due (a rung owed first) → show them → tally the day and what was drawn → save the signals and the tally in one `storage.local` write → keep the alarm → log the change's activity. | `src/shell/background.js:247–310` |
+| Not-separateness | The overlay speaks only words from the words system (its own lines are the moments `choose`, `thanks`, `leave`); nothing dead-ends (the old `'back'` choice is gone). Practice labels and hints are fixed text, named once. | `src/core/vocabulary.js:38`; `src/overlay/overlay.js:614, 585, 639`; `src/core/cue.js:61–74` |
 
 ## Names, as equations
 
@@ -249,3 +346,13 @@ New in v1.5:
 - `owed == a veil or pause seen and left without an answer` (`CoreState.owed`: rung, site, since; in `storage.local`, so it outlives the worker). `left == its tab closed, went to another page, or lost attention` (to another tab, window or app). A page changing in a tab without attention leaves nothing; a higher rung already owed stays as it is
 - `stepUp == the rung an owed rung comes back as: veil → pause, pause → pause`. While owed, it governs: every tab in front of you opens one step higher (sent again each event until a page draws it), and no site's own drift brings a rung. An answer on any tab, or a rest away from every watched site (`owedNow`, the signals' rest rule, measured from before the change by `forgetRested`), clears it
 - `shown == drawn by a page`: the page script replies to a cue `drawn`, `declined` (busy with a card it won't cut into) or not ready (no page script yet, or its look couldn't load). A reply later than 10 seconds is taken as declined, so the rung isn't sent again each minute. Only a drawn rung is `up`, counted in the tally, or moves the words on; a rung no page was ready for goes back out of the site's rung memory (`onRungMissed`), so it comes again when the page can draw it, and a declined one stays remembered, as before
+
+New in v1.5, the activity log:
+
+- `activity == the event log, per day for 30 days: event == { at, site, kind, ... }` (`src/core/activity.js`), one `storage.local` key a day (`activity:YYYY-MM-DD`), so a write touches only today's
+- `arrive == a watched page came in front of you: its kind, the watched site attention was last on (from), and the gap since it left there`; `focus == a stretch of attention on a site ended, ms long` (`TabPlace.stretch` is when it began): one per stretch, no chattier than arrivals, and it carries how long you stayed
+- `answer.how == a practice's name, kept, chosen, or dodged`; `answer.ms == from drawn (up.at) to answered, or to left`. `dodged == a rung left, once the leaving stands`: at once when its cover goes with you in front of it (its tab closed, a new document); for attention gone elsewhere, when that leaving ends without a glance back (back later, an answer elsewhere, its tab gone), logged at when it was left (`up.left.at`), so the export, in time order, puts it where it happened. A page changing in place under the cover is not a dodge: the rung is still there. An answer from the toolbar answers the rung in front of you, else the one left last
+- `rest == away from every watched site for a rest or longer: since, until at`, logged as it ends, since while nothing is watched the worker sleeps
+- `scroll == screen-heights scrolled on a feed with attention, and over how long` (`ms`): each minute, or sooner when attention goes or the page changes in place (`currententrychange`). A report arriving within `SCROLL_LATE_MS` of its tab's page change is about the page before (`TabPlace.was`, `scrolledOn`). Not a signal, and not in drift
+- `focus` ends at a change of site in the same tab, and at a sleep: a span past `MAX_SPAN_MINUTES` ends the stretch at the cap (`settle` starts a new one), then a `rest` and an `arrive` when the gap is a rest's
+- `ActivityDay == one day's events, at most DAY_MAX (2,000), and how many more were dropped`

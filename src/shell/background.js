@@ -20,11 +20,12 @@ import { keptOf, emptySignals } from '../core/signals.js';
 import { cueFor, MESSAGE } from '../core/cue.js';
 import { mergeWords } from '../core/words.js';
 import { tallyUpdate, tallyPractice, tallyWindow, tallyKeepWatching } from '../core/history.js';
+import { eventsOf, scrollEvent, scrolledOn } from '../core/activity.js';
 import { PRACTICES } from '../core/vocabulary.js';
 import { limitsFor } from '../core/settings.js';
 import {
   loadSettings, settleSettings, loadCoreState, saveCoreState, loadRotation, saveRotation, addJournalLine, loadHistory, clearHistory,
-  pageSalt, onStoreChange, serially,
+  addActivity, clearActivity, pageSalt, onStoreChange, serially,
 } from './store.js';
 import { readWordsSources } from './words.js';
 import { registerSites } from './sites.js';
@@ -89,10 +90,14 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     case MESSAGE.chosenWindow:
       step(() => chooseWindow(message.minutes, tabId)).then(reply);
       return true;
-    case MESSAGE.clearHistory: {
+    case MESSAGE.scroll:
+      if (tabId != null) step(() => scrolled(tabId, message.screens, message.ms));
+      return false;
+    case MESSAGE.clearHistory:
+    case MESSAGE.clearActivity: {
       // Only from the extension's own pages (the options page), never a content script.
       const ours = sender.url?.startsWith(chrome.runtime.getURL('')) ?? false;
-      if (ours) step(clearHistory).then(() => reply({}));
+      if (ours) step(message.type === MESSAGE.clearHistory ? clearHistory : clearActivity).then(() => reply({}));
       return ours;
     }
     default:
@@ -153,7 +158,11 @@ async function practice(message, tabId) {
   if (!PRACTICES.includes(message.practice)) return;
   await update((state, now) => {
     const site = tabId != null ? state.tabs[tabId]?.site : undefined;
-    return { state: onPractice(state), record: (history) => (site ? tallyPractice(history, site, message.practice, now) : history) };
+    return {
+      state: onPractice(state),
+      record: (history) => (site ? tallyPractice(history, site, message.practice, now) : history),
+      answer: { tabId: tabId ?? null, how: message.practice },
+    };
   });
   if (message.practice === 'journal') await keepJournalLine(message.line);
   // Afterwards, close: the tab goes. (Step away after a pause is a walk.)
@@ -167,7 +176,7 @@ async function keepWatching(tabId) {
   await update((state, now) => {
     const site = tabId != null ? state.tabs[tabId]?.site : undefined;
     if (!site) return { state };
-    return { state: onKeepWatching(state, site, now), record: (history) => tallyKeepWatching(history, site, now) };
+    return { state: onKeepWatching(state, site, now), record: (history) => tallyKeepWatching(history, site, now), answer: { tabId, how: 'kept' } };
   });
 }
 
@@ -186,9 +195,31 @@ async function chooseWindow(minutes, tabId) {
     // From the toolbar there is no tab; from a tab the worker doesn't know, no site to count it on.
     const site = tabId == null ? null : state.tabs[tabId]?.site;
     const counted = length > 0 && site !== undefined;
-    return { state: next, record: (history) => (counted ? tallyWindow(history, site ?? null, now) : history) };
+    return {
+      state: next,
+      record: (history) => (counted ? tallyWindow(history, site ?? null, now) : history),
+      answer: length > 0 ? { tabId: tabId ?? null, how: 'chosen' } : null,
+    };
   });
   return { chosenUntil: until };
+}
+
+/**
+ * Screen-heights scrolled, which the page counts only while it has
+ * attention: logged only for a feed page (the kind of page is known here,
+ * not there).
+ * @param {number} tabId
+ * @param {unknown} screens
+ * @param {unknown} ms  over how long
+ */
+async function scrolled(tabId, screens, ms) {
+  const now = Date.now();
+  const tab = (await loadCoreState()).tabs[tabId];
+  // The page counted it only while it had attention; its last report may land
+  // just after another tab took attention from it, so attention isn't checked here.
+  if (!tab || scrolledOn(tab, now) !== 'feed') return;
+  const event = scrollEvent(tab.site, screens, ms, now);
+  if (event) await logActivity([event], now);
 }
 
 // ── plumbing ─────────────────────────────────────────────────────────────
@@ -208,13 +239,15 @@ async function chooseWindow(minutes, tabId) {
  *   state: CoreState,
  *   due?: Array<[number, string]>,
  *   record?: (history: History) => History,
- * }} change  `record` tallies a fact the state alone doesn't show (a practice, a window)
+ *   answer?: import('../core/activity.js').AnswerTaken | null,
+ * }} change  `record` tallies a fact the state alone doesn't show (a practice, a window);
+ *   `answer` says the change answered a rung, and how, for the activity log
  * @param {Settings} [known]
  */
 async function update(change, known) {
   const now = Date.now();
   const before = await loadCoreState();
-  let { state, due = [], record } = change(before, now);
+  let { state, due = [], record, answer = null } = change(before, now);
   state = forgetRested(before, state, now);
   // Newly owed: every tab in front of you is due for it now.
   if (state.owed && state.owed !== before.owed) {
@@ -222,6 +255,8 @@ async function update(change, known) {
       if (tab.since != null && !due.some(([t]) => String(t) === id)) due = [...due, [Number(id), tab.site]];
     }
   }
+  // What the change itself did, before any rung is drawn: the activity log reads it.
+  const changed = state;
   // Unchanged state writes nothing, but the alarm still follows it: after a
   // browser restart an old alarm can outlive the session's tabs.
   if (state === before && !due.length) return keepDwellAlarm(anyAttending(state));
@@ -250,13 +285,28 @@ async function update(change, known) {
       continue;
     }
     shown.push(cue);
-    state = onRungShown(state, cue.tabId, cue.rung);
+    state = onRungShown(state, cue.tabId, cue.rung, now);
   }
   const history = await loadHistory();
   let next = tallyUpdate(history, { before, after: state, shown, now });
   if (record) next = record(next);
   await saveCoreState(state, next !== history ? next : undefined);
   await keepDwellAlarm(anyAttending(state));
+  await logActivity(eventsOf({ before, after: changed, shown, answer, now }), now);
+}
+
+/**
+ * Keep events in the activity log. A write that fails (storage full, say)
+ * loses those events and nothing else.
+ * @param {import('../core/activity.js').ActivityEvent[]} events
+ * @param {number} now
+ */
+async function logActivity(events, now) {
+  try {
+    await addActivity(events, now);
+  } catch (err) {
+    console.error('[mindfulness-overlay] activity not kept', err);
+  }
 }
 
 /**

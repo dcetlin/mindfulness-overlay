@@ -13,8 +13,11 @@
 //   featured  == the practice the veil offers first, with its words; it
 //                rotates by the words' rule, never the same twice running
 //   attention == whether this tab is visible and focused. Page → background.
-//   clear-history: options page → background, so the clear joins the
-//                worker's queue of writes instead of racing it.
+//   scroll    == screen-heights scrolled with attention, and over how long:
+//                each minute, or at a page change or a look away. Page →
+//                background, which keeps it only for a feed.
+//   clear-history, clear-activity: options page → background, so the clear
+//                joins the worker's queue of writes instead of racing it.
 //
 // Every message's type is a MESSAGE value. The page side (page.js,
 // overlay.js) loads as classic scripts, which cannot import this module, so
@@ -43,6 +46,8 @@ export const MESSAGE = Object.freeze({
   chosenWindow: 'chosen-window',
   keepWatching: 'keep-watching',
   clearHistory: 'clear-history',
+  scroll: 'scroll',
+  clearActivity: 'clear-activity',
 });
 
 /**
@@ -104,6 +109,7 @@ const WALK_HINT = Object.freeze({
 /**
  * @typedef {{ type: 'cue', cue: Cue }
  *   | { type: 'attention', attending: boolean, fresh?: boolean }
+ *   | { type: 'scroll', screens: number, ms: number }
  *   | Choice} Message
  */
 

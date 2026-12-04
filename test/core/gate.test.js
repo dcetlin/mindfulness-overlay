@@ -29,7 +29,7 @@ test('the page side speaks only the gate\'s message names', () => {
     for (const t of used) assert.ok(NAMES.includes(t), `${file}: '${t}' is not a MESSAGE name`);
   }
   // Between them they cover every message the page trades: what one side sends, the other reads.
-  const pageSide = [MESSAGE.cue, MESSAGE.attention, MESSAGE.practice, MESSAGE.chosenWindow, MESSAGE.keepWatching];
+  const pageSide = [MESSAGE.cue, MESSAGE.attention, MESSAGE.practice, MESSAGE.chosenWindow, MESSAGE.keepWatching, MESSAGE.scroll];
   assert.deepEqual([...new Set(CLASSIC.flatMap((f) => typesIn(read(f))))].sort(), [...pageSide].sort());
 });
 
