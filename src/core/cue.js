@@ -23,7 +23,7 @@
 // Pure: building a cue picks its words and advances the rotation.
 
 import { pickLine } from './words.js';
-import { signalLine } from './drift.js';
+import { signalLine, owedLine } from './drift.js';
 import { keepWaitSeconds } from './signals.js';
 import { PRACTICES, MOMENTS } from './vocabulary.js';
 
@@ -103,7 +103,7 @@ const WALK_HINT = Object.freeze({
 
 /**
  * @typedef {{ type: 'cue', cue: Cue }
- *   | { type: 'attention', attending: boolean }
+ *   | { type: 'attention', attending: boolean, fresh?: boolean }
  *   | Choice} Message
  */
 
@@ -112,13 +112,15 @@ const FEATURED = 'featured practice';
 
 /**
  * @param {{
- *   rung: Rung, signal: Signal, value: number, kept?: number,
+ *   rung: Rung, signal: Signal | null, value: number | null, kept?: number,
+ *   owed?: { rung: 'veil' | 'pause', site: string } | null,
  *   words: Words, rotation: Record<string, number>, settings: Settings,
  *   random?: () => number,
- * }} input  kept: the site's Keep watchings in this run
+ * }} input  kept: the site's Keep watchings in this run; owed: the rung left
+ *   unanswered that this one steps up from, which its quiet line names
  * @returns {{ cue: Cue, rotation: Record<string, number> }}
  */
-export function cueFor({ rung, signal, value, kept = 0, words, rotation, settings, random }) {
+export function cueFor({ rung, signal, value, kept = 0, owed = null, words, rotation, settings, random }) {
   const next = { ...rotation };
   const pick = (group) => {
     const p = pickLine(words[group], next[group], random);
@@ -148,7 +150,7 @@ export function cueFor({ rung, signal, value, kept = 0, words, rotation, setting
     cue: {
       rung,
       phrase: pick(rung),
-      signalLine: signalLine(signal, value),
+      signalLine: owed ? owedLine(owed) : signal ? signalLine(signal, value ?? 0) : '',
       offers,
       moments,
       holdSeconds: settings.holdSeconds,

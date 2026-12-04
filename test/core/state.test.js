@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  emptyState, readState, onTabPage, onTabAttention, onTick, onTabClosed, onPractice, onChosenWindow, rungDue, anyAttending, inChosenWindow,
+  emptyState, readState, onTabPage, onTabAttention, onTick, onTabClosed, onPractice, onChosenWindow, rungDue, onRungMissed, anyAttending, inChosenWindow,
 } from '../../src/core/state.js';
 import { signalValues } from '../../src/core/signals.js';
 import { DEFAULT_LIMITS } from '../../src/core/settings.js';
@@ -169,4 +169,13 @@ test('each site climbs at its own limits', () => {
   for (let i = 0; i < 4; i++) s = onTabPage(s, 1, { site: 'x.com', kind: 'item' }, 'p' + i, T0 + i).state;
   assert.equal(rungDue(s, 'x.com', x, T0 + 10).show, null, 'four posts are not a chain on X');
   assert.equal(rungDue(s, 'x.com', LIMITS, T0 + 10).show, 'whisper', 'but would be at the default limits');
+});
+
+test('a rung no page drew is not remembered as shown: the next evaluation brings it again', () => {
+  let state = watch(emptyState(), 6);
+  const before = state.rungs['youtube.com'];
+  const due = rungDue(state, 'youtube.com', LIMITS, T0 + 6 * MIN);
+  assert.equal(due.show, 'veil');
+  state = onRungMissed(due.state, 'youtube.com', before);
+  assert.equal(rungDue(state, 'youtube.com', LIMITS, T0 + 6 * MIN + 1000).show, 'veil');
 });

@@ -91,20 +91,37 @@
   function report(leaving = false) {
     const now = !leaving && document.visibilityState === 'visible' && document.hasFocus();
     if (now === attending) return;
+    // The first report says this page script has just started: no cover is on the page.
+    const fresh = attending === null;
     attending = now;
-    send({ type: 'attention', attending: now });
+    send({ type: 'attention', attending: now, ...(fresh ? { fresh } : {}) });
   }
 
   document.addEventListener('visibilitychange', () => report(), on);
   window.addEventListener('focus', () => report(), on);
   window.addEventListener('blur', () => report(), on);
-  window.addEventListener('pageshow', () => report(), on);
-  window.addEventListener('pagehide', () => report(true), on);
+  // Kept in the back-forward cache, a page comes back without its script
+  // starting again: it leaves with no cover, and comes back as fresh as a new one.
+  window.addEventListener('pageshow', (e) => {
+    if (/** @type {PageTransitionEvent} */ (e).persisted) attending = null;
+    report();
+  }, on);
+  window.addEventListener('pagehide', (e) => {
+    report(true);
+    if (/** @type {PageTransitionEvent} */ (e).persisted) overlay.close();
+  }, on);
   document.addEventListener(ARRIVED, () => live(), on);
   if (document.querySelector('mindfulness-overlay')) document.dispatchEvent(new Event(ARRIVED));
   report();
 
-  runtime.onMessage.addListener((/** @type {Message} */ message) => {
-    if (message?.type === 'cue' && live()) overlay.show(message.cue);
+  // The shell counts a rung as shown only once it is drawn: say whether it
+  // was, and if not, whether the page could have (it was busy) or not.
+  runtime.onMessage.addListener((/** @type {Message} */ message, _sender, reply) => {
+    if (!(message?.type === 'cue' && live())) return false;
+    overlay.show(message.cue).then(
+      (result) => reply({ shown: result === 'drawn', ready: result !== 'unready' }),
+      () => reply({ shown: false, ready: false }),
+    );
+    return true;
   });
 })();

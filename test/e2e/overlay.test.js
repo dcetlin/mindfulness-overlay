@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startFixtureServer, launch, waitForRung, rungOf, spaGo, takeFromVeil, hasDialog, overlayInside, OVERLAY, EXTENSION_DIR } from './harness.js';
+import { startFixtureServer, launch, waitForRung, rungOf, spaGo, takeFromVeil, hasDialog, overlayInside, lookAway, OVERLAY, EXTENSION_DIR } from './harness.js';
 
 const LIMITS = { chain: 2, dwell: 20, returns: 20, hops: 2 };
 /** The same limits of your own on both watched sites. */
@@ -617,3 +617,23 @@ test('words: a words.local.txt beside the manifest wins over placeholders; optio
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('looking away and back counts no page: after in-page navigation, the page\'s report doesn\'t take it back to where it loaded', async () => {
+  const { browser, page } = await open('https://www.youtube.com/watch?v=first', { siteLimits: both({ ...LIMITS, chain: 20 }) });
+  try {
+    await spaGo(page, '/watch?v=second');
+    await sleep(300);
+    const chain = async () => (await browser.storage(['signals'])).signals['youtube.com'].chain;
+    assert.equal(await chain(), 2);
+    for (let i = 0; i < 3; i++) {
+      await lookAway(page, true);
+      await sleep(200);
+      await lookAway(page, false);
+      await sleep(200);
+    }
+    assert.equal(await chain(), 2, 'three looks away and back, no new video');
+  } finally {
+    await browser.close();
+  }
+});
+

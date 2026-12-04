@@ -15,7 +15,7 @@
 // through store.js.
 
 import { toSighting, pageKey } from '../core/sighting.js';
-import { onTabPage, onTabAttention, onTick, onTabClosed, onPractice, onChosenWindow, onKeepWatching, rungDue, anyAttending } from '../core/state.js';
+import { onTabPage, onTabAttention, onTick, onTabClosed, onPractice, onChosenWindow, onKeepWatching, rungDue, owedDue, forgetRested, onRungShown, onRungMissed, onFreshPage, anyAttending } from '../core/state.js';
 import { keptOf, emptySignals } from '../core/signals.js';
 import { cueFor, MESSAGE } from '../core/cue.js';
 import { mergeWords } from '../core/words.js';
@@ -78,7 +78,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const tabId = sender.tab?.id;
   switch (message?.type) {
     case MESSAGE.attention:
-      if (tabId != null && sender.url) step(() => attend(tabId, sender.url, !!message.attending));
+      if (tabId != null && sender.url) step(() => attend(tabId, sender.url, !!message.attending, message.fresh === true));
       return false;
     case MESSAGE.practice:
       step(() => practice(message, tabId));
@@ -113,16 +113,28 @@ async function seePage(tabId, url) {
   }, settings);
 }
 
-/** The page script reports this tab gained or lost attention. */
-async function attend(tabId, url, attending) {
+/**
+ * The page script reports this tab gained or lost attention.
+ * @param {number} tabId
+ * @param {string} url
+ * @param {boolean} attending
+ * @param {boolean} fresh  its first report: the page script has just started
+ */
+async function attend(tabId, url, attending, fresh) {
   const settings = await loadSettings();
   const sighting = toSighting(url, settings.sites);
   const key = sighting ? pageKey(url, await pageSalt()) : '';
   await update((state, now) => {
-    // The page's own report also tells us where it is, in case it beat the tab event.
-    const paged = onTabPage(state, tabId, sighting, key, now);
+    // The page's own report says where it is only for a tab not yet known (it
+    // beat the tab event). Its sender's address is the one the page loaded
+    // with, not where in-page navigation has taken it since, so for a known
+    // tab it would count a page that isn't new.
+    const known = !!state.tabs[tabId];
+    const paged = known ? { state: fresh ? onFreshPage(state, tabId, now) : state, site: null } : onTabPage(state, tabId, sighting, key, now);
     const r = onTabAttention(paged.state, tabId, attending, now);
-    const site = r.site ?? paged.site;
+    // A fresh page in front of you is due now: a rung meant for it may have
+    // come before its script could draw it.
+    const site = r.site ?? paged.site ?? (known && fresh && attending ? r.state.tabs[tabId]?.site ?? null : null);
     return { state: r.state, due: site ? [[tabId, site]] : [] };
   }, settings);
 }
@@ -182,10 +194,16 @@ async function chooseWindow(minutes, tabId) {
 // ── plumbing ─────────────────────────────────────────────────────────────
 
 /**
- * Load the core state, apply one change, find any rungs now due, save it
- * and the day's tally, and keep the dwell alarm running only while
- * something has attention. A change that leaves the state as it was (a tab
- * that was never watched closing, say) writes nothing to storage.
+ * Load the core state, apply one change, find any rungs now due, show them,
+ * save the state and the day's tally, and keep the dwell alarm running only
+ * while something has attention. A change that leaves the state as it was (a
+ * tab that was never watched closing, say) writes nothing to storage.
+ *
+ * A rung owed governs while it lasts: on every tab in front of you it opens
+ * one step higher, and the site's own drift brings nothing. A rung counts as
+ * shown (in the state's `up` and the tally) only once a page has drawn it: a
+ * page still loading can't, and is sent it again at its next event, its
+ * attention arriving or the minute's tick.
  * @param {(state: CoreState, now: number) => {
  *   state: CoreState,
  *   due?: Array<[number, string]>,
@@ -197,37 +215,89 @@ async function update(change, known) {
   const now = Date.now();
   const before = await loadCoreState();
   let { state, due = [], record } = change(before, now);
+  state = forgetRested(before, state, now);
+  // Newly owed: every tab in front of you is due for it now.
+  if (state.owed && state.owed !== before.owed) {
+    for (const [id, tab] of Object.entries(state.tabs)) {
+      if (tab.since != null && !due.some(([t]) => String(t) === id)) due = [...due, [Number(id), tab.site]];
+    }
+  }
   // Unchanged state writes nothing, but the alarm still follows it: after a
   // browser restart an old alarm can outlive the session's tabs.
   if (state === before && !due.length) return keepDwellAlarm(anyAttending(state));
-  /** @type {Array<{ tabId: number, site: string, rung: Rung, signal: Signal, value: number, kept: number }>} */
+  /** @type {Due[]} */
   const cues = [];
   const settings = due.length ? known ?? (await loadSettings()) : null;
   for (const [tabId, site] of due) {
+    const o = owedDue(state, tabId, now);
+    state = o.state;
+    if (o.governs) {
+      if (o.show) cues.push({ tabId, site, rung: o.show, signal: null, value: null, kept: 0, owed: o.owed, memory: undefined });
+      continue;
+    }
+    const memory = state.rungs[site];
     const d = rungDue(state, site, limitsFor(/** @type {Settings} */ (settings), site), now);
     state = d.state;
-    if (d.show) cues.push({ tabId, site, rung: d.show, signal: d.signal, value: d.value, kept: keptOf(state.signals[site] ?? emptySignals(), now) });
+    if (d.show) cues.push({ tabId, site, rung: d.show, signal: d.signal, value: d.value, kept: keptOf(state.signals[site] ?? emptySignals(), now), owed: null, memory });
+  }
+  const shown = [];
+  for (const cue of cues) {
+    // A send that fails outright is a page not ready: the change itself still saves.
+    const { shown: drawn, ready } = await sendCue(cue, /** @type {Settings} */ (settings)).catch(() => ({ shown: false, ready: false }));
+    if (!drawn) {
+      // No page to draw it yet: let it come again. A page busy with a card keeps it remembered.
+      if (!ready && !cue.owed) state = onRungMissed(state, cue.site, cue.memory);
+      continue;
+    }
+    shown.push(cue);
+    state = onRungShown(state, cue.tabId, cue.rung);
   }
   const history = await loadHistory();
-  let next = tallyUpdate(history, { before, after: state, shown: cues, now });
+  let next = tallyUpdate(history, { before, after: state, shown, now });
   if (record) next = record(next);
   await saveCoreState(state, next !== history ? next : undefined);
-  for (const { tabId, rung, signal, value, kept } of cues) await sendCue(tabId, { rung, signal, value, kept }, /** @type {Settings} */ (settings));
   await keepDwellAlarm(anyAttending(state));
 }
 
 /**
- * @param {number} tabId
- * @param {{ rung: Rung, signal: Signal, value: number, kept: number }} due  kept: the site's Keep watchings this run
- * @param {Settings} settings
+ * kept: the site's Keep watchings this run. owed: the rung left unanswered
+ * that this one steps up from, or null. memory: the site's rung memory before
+ * this rung was due, to go back to if no page draws it.
+ * @typedef {{
+ *   tabId: number, site: string, rung: Rung, signal: Signal | null, value: number | null, kept: number,
+ *   owed: import('../core/state.js').Owed | null, memory: import('../core/drift.js').RungMemory | undefined,
+ * }} Due
  */
-async function sendCue(tabId, { rung, signal, value, kept }, settings) {
+
+/**
+ * How long a page has to say whether it drew a rung. A page answers at once
+ * once its overlay's look has loaded (a local file); past this, the reply is
+ * taken as late, and the rung as still remembered, so it isn't sent again
+ * every minute.
+ */
+const CUE_REPLY_MS = 10_000;
+
+/**
+ * Send a rung to its tab. shown: the page drew it. ready: the page could
+ * have, or may yet (no page script to hear it, or an overlay that can't load
+ * its look, is not ready; a reply too late is taken as ready). The words move
+ * on only for a rung drawn.
+ * @param {Due} due
+ * @param {Settings} settings
+ * @returns {Promise<{ shown: boolean, ready: boolean }>}
+ */
+async function sendCue({ tabId, rung, signal, value, kept, owed }, settings) {
   const words = mergeWords(await readWordsSources()).words;
-  const { cue, rotation } = cueFor({ rung, signal, value, kept, words, rotation: await loadRotation(), settings });
-  await saveRotation(rotation);
+  const { cue, rotation } = cueFor({ rung, signal, value, kept, owed, words, rotation: await loadRotation(), settings });
   /** @type {import('../core/cue.js').Message} */
   const message = { type: MESSAGE.cue, cue };
-  await chrome.tabs.sendMessage(tabId, message).catch(() => {});
+  const LATE = Symbol('late');
+  const late = new Promise((resolve) => setTimeout(() => resolve(LATE), CUE_REPLY_MS));
+  const reply = await Promise.race([chrome.tabs.sendMessage(tabId, message).catch(() => null), late]);
+  if (reply === LATE) return { shown: false, ready: true };
+  const shown = reply?.shown === true;
+  if (shown) await saveRotation(rotation);
+  return { shown, ready: shown || reply?.ready === true };
 }
 
 /** @param {boolean} on */
