@@ -94,21 +94,28 @@
   function create(hooks) {
     const s = makeStage(hooks);
     return {
-      /** @param {unknown} sent  a cue, from a shell of any version */
+      /**
+       * drawn: it is on the page. declined: the page is busy with a card it
+       * won't cut into (or a whisper has no words). unready: the overlay's
+       * look couldn't load, so it draws nothing.
+       * @param {unknown} sent  a cue, from a shell of any version
+       * @returns {Promise<'drawn' | 'declined' | 'unready'>}
+       */
       show(sent) {
         const cue = settleCue(sent);
         // Draw nothing until the look has loaded, and nothing at all if it
         // can't: an unstyled cover would hold the page inert behind buttons
         // that can't be clicked.
-        s.ready.then((styled) => {
-          if (!styled) return;
+        return s.ready.then((styled) => {
+          if (!styled) return 'unready';
           s.mount();
-          if (cue.rung === 'whisper') return showWhisper(s, cue);
+          if (cue.rung === 'whisper') return showWhisper(s, cue) ? 'drawn' : 'declined';
           // Never cut into a practice in progress; a pause may replace an
           // unanswered veil.
-          if (s.coverOpen && !(cue.rung === 'pause' && s.host.dataset.card === 'practices')) return;
-          if (cue.rung === 'veil') return showVeil(s, cue);
-          if (cue.rung === 'pause') return showPause(s, cue, null);
+          if (s.coverOpen && !(cue.rung === 'pause' && s.host.dataset.card === 'practices')) return 'declined';
+          if (cue.rung === 'veil') showVeil(s, cue);
+          else showPause(s, cue, null);
+          return 'drawn';
         });
       },
       close: s.close,
@@ -292,7 +299,7 @@
 
   /** @param {Stage} s @param {Cue} cue */
   function showWhisper(s, cue) {
-    if (s.coverOpen || !cue.phrase) return;
+    if (s.coverOpen || !cue.phrase) return false;
     s.whisper.textContent = cue.phrase;
     s.whisper.classList.add('on');
     s.mark('whisper');
@@ -300,6 +307,7 @@
       s.whisper.classList.remove('on');
       if (!s.coverOpen) s.mark('');
     });
+    return true;
   }
 
   // ── veil ─────────────────────────────────────────────────────────────────

@@ -43,8 +43,31 @@ export function rungFor(drift) {
   return null;
 }
 
-/** @param {Rung | null} rung */
+/** @param {Rung | null | undefined} rung */
 const height = (rung) => (rung ? RUNGS.indexOf(rung) + 1 : 0);
+
+/**
+ * The higher of two rungs.
+ * @template {Rung} R
+ * @param {R | null | undefined} a
+ * @param {R} b
+ * @returns {R}
+ */
+export function higher(a, b) {
+  return a && height(a) > height(b) ? a : b;
+}
+
+/**
+ * The rung a rung left unanswered comes back as: one step higher, and the
+ * pause, already the top, stays the pause.
+ * @param {'veil' | 'pause'} rung
+ * @returns {'pause'}
+ */
+export function stepUp(rung) {
+  return STEP_UP[rung];
+}
+
+const STEP_UP = Object.freeze(/** @type {const} */ ({ veil: 'pause', pause: 'pause' }));
 
 /**
  * Decide whether to show a rung now.
@@ -60,6 +83,15 @@ export function nextRung({ drift, memory, now }) {
   // Drift fell back to a lower rung: remember the lower one, but don't re-show it yet.
   if (height(rung) < height(memory.rung)) return { show: null, memory: { rung, at: memory.at } };
   return { show: null, memory };
+}
+
+/**
+ * The quiet line on a rung that was owed: it says what brought it, honestly.
+ * @param {{ rung: 'veil' | 'pause', site: string }} owed
+ * @returns {string}
+ */
+export function owedLine({ rung, site }) {
+  return `the ${rung} on ${site}, left unanswered`;
 }
 
 /**

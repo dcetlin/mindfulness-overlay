@@ -60,6 +60,13 @@ export const RUNG_AT = Object.freeze({ whisper: 1, veil: 1.5, pause: 2 });
 /** rest == minutes away from a watched site after which its chain, dwell and hops start over. */
 export const REST_MINUTES = 10;
 
+/**
+ * glance == attention away from a veil or pause and back to the same tab
+ * within this many seconds (the address bar, a notification, a look at
+ * another window). It leaves nothing: the rung is still there, unanswered.
+ */
+export const GLANCE_SECONDS = 10;
+
 /** recur == minutes before a rung asks again while drift holds at that rung. */
 export const RECUR_MINUTES = 5;
 

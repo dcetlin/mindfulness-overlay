@@ -1,17 +1,17 @@
 // The shell's memory: chrome.storage, under the vocabulary's names. The only
 // way into storage; nothing else in the extension calls chrome.storage.
 //
-//   storage.local    settings, signals, rungs, chosenUntil, rotation, words, journal, history,
+//   storage.local    settings, signals, rungs, chosenUntil, owed, rotation, words, journal, history,
 //                    and the session carried across a self-reload, for a moment
 //   storage.session  tabs (where each watched tab is), pageSalt, the loaded stamp (cleared when the browser closes)
 //
-//   CoreState == signals + rungs + chosenUntil (local) + tabs (session)
+//   CoreState == signals + rungs + chosenUntil + owed (local) + tabs (session)
 //
 // The service worker can stop between any two events, so nothing lives in a
 // variable that matters after the event that set it.
 
 import { normalizeSettings } from '../core/settings.js';
-import { readState } from '../core/state.js';
+import { readState, withoutCovers } from '../core/state.js';
 import { readHistory } from '../core/history.js';
 
 /** @typedef {import('../core/state.js').CoreState} CoreState */
@@ -49,7 +49,7 @@ export async function settleSettings() {
 
 /** @returns {Promise<CoreState>} */
 export async function loadCoreState() {
-  const [l, s] = await Promise.all([local().get(['signals', 'rungs', 'chosenUntil']), session().get('tabs')]);
+  const [l, s] = await Promise.all([local().get(['signals', 'rungs', 'chosenUntil', 'owed']), session().get('tabs')]);
   return readState({ ...l, tabs: s.tabs });
 }
 
@@ -167,13 +167,18 @@ export async function carrySession() {
   await local().set({ carried: { at: Date.now(), session: await session().get(null) } });
 }
 
-/** The next copy takes what was carried, once, if it was carried just now. */
+/**
+ * The next copy takes what was carried, once, if it was carried just now.
+ * Every overlay left its page with the old copy, so no tab shows a rung.
+ */
 export async function takeCarried() {
   const { carried } = await local().get('carried');
   if (!carried) return;
   await local().remove('carried');
   const fresh = typeof carried.at === 'number' && Date.now() - carried.at < CARRY_MS;
-  if (fresh && carried.session && typeof carried.session === 'object') await session().set(carried.session);
+  if (!fresh || !carried.session || typeof carried.session !== 'object') return;
+  const { tabs } = carried.session;
+  await session().set(tabs && typeof tabs === 'object' ? { ...carried.session, tabs: withoutCovers(tabs) } : carried.session);
 }
 
 // ── changes ──────────────────────────────────────────────────────────────

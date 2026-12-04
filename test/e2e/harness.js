@@ -17,7 +17,11 @@ const FEED = readFileSync(new URL('./fixtures/feed.html', import.meta.url));
 /** Hostnames the fixture server answers for: two watched sites (one under two names), one not. */
 export const HOSTS = ['www.youtube.com', 'x.com', 'twitter.com', 'example.org'];
 
-/** A local HTTPS server that answers every path with the stand-in feed. */
+/**
+ * A local HTTPS server that answers every path with the stand-in feed. A path
+ * under /slow/ finishes a second late, so a tab's address is known well
+ * before its page script runs.
+ */
 export async function startFixtureServer() {
   const dir = mkdtempSync(join(tmpdir(), 'mo-e2e-cert-'));
   const key = join(dir, 'key.pem');
@@ -28,7 +32,11 @@ export async function startFixtureServer() {
   ], { stdio: 'ignore' });
   const server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(FEED);
+    if (!req.url?.startsWith('/slow/')) return res.end(FEED);
+    // The page commits at once (the tab has its address) but finishes loading,
+    // and so runs its page script, only a second later.
+    res.write(' '.repeat(1024));
+    setTimeout(() => res.end(FEED), 1000);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
@@ -212,6 +220,34 @@ export async function overlayInside(page) {
     };
     walk(host, false, false);
     return { styled: parts.style.includes('.cover'), text: parts.text.join(' ') };
+  } finally {
+    await cdp.detach();
+  }
+}
+
+/**
+ * Let a page lose attention, or have it back, as looking at another window
+ * would. Headless, every page keeps focus, so this tells the page script so in
+ * its own world (the extension's isolated world, over CDP): `hasFocus` says
+ * no, or yes again, and the window hears blur or focus.
+ * @param {import('playwright').Page} page
+ * @param {boolean} away
+ */
+export async function lookAway(page, away) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    /** @type {number[]} */
+    const worlds = [];
+    cdp.on('Runtime.executionContextCreated', ({ context }) => {
+      if (context.auxData?.type === 'isolated' && context.origin.startsWith('chrome-extension://')) worlds.push(context.id);
+    });
+    await cdp.send('Runtime.enable');
+    await new Promise((r) => setTimeout(r, 200));
+    const expression = away
+      ? `document.hasFocus = () => false; window.dispatchEvent(new Event('blur'));`
+      : `delete document.hasFocus; window.dispatchEvent(new Event('focus'));`;
+    for (const contextId of worlds) await cdp.send('Runtime.evaluate', { expression, contextId }).catch(() => {});
+    if (!worlds.length) throw new Error('no isolated world on the page');
   } finally {
     await cdp.detach();
   }

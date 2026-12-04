@@ -74,7 +74,7 @@ test("Use defaults sticks even before v1 settings settle: the save that clears y
 test('core state splits across the two areas: tabs in session, the rest local', async () => {
   const state = { ...emptyState(), chosenUntil: 42, tabs: { 1: { site: 'x.com', kind: 'feed', key: 'k', since: null } } };
   await store.saveCoreState(state);
-  assert.deepEqual(Object.keys(local.data()).sort(), ['chosenUntil', 'rungs', 'signals']);
+  assert.deepEqual(Object.keys(local.data()).sort(), ['chosenUntil', 'owed', 'rungs', 'signals']);
   assert.deepEqual(Object.keys(session.data()), ['tabs']);
   assert.deepEqual(await store.loadCoreState(), state);
   assert.equal(await store.loadChosenUntil(), 42);
@@ -106,7 +106,7 @@ test('history is saved in the same write as the core state, reads back whole, an
   const writes = [];
   listeners.push((changes, area) => writes.push([area, Object.keys(changes).sort().join()]));
   await store.saveCoreState(emptyState(), h);
-  assert.deepEqual(writes[0], ['local', 'chosenUntil,history,rungs,signals']);
+  assert.deepEqual(writes[0], ['local', 'chosenUntil,history,owed,rungs,signals']);
   listeners.pop();
   assert.deepEqual(await store.loadHistory(), h);
   await store.clearHistory();
@@ -127,4 +127,14 @@ test('changes from either area reach a listener by key', async () => {
   await store.saveRotation({});
   await store.pageSalt();
   assert.deepEqual(heard, ['rotation', 'pageSalt']);
+});
+
+test('a carried session comes back with no tab showing a rung: every overlay left with the old copy', async () => {
+  await session.set({ tabs: { 1: { site: 'x.com', kind: 'feed', key: 'k', since: null, up: { rung: 'pause', seen: false } } }, pageSalt: 's' });
+  await store.carrySession();
+  session.reset();
+  await store.takeCarried();
+  assert.equal(session.data().tabs[1].up, null);
+  assert.equal(session.data().tabs[1].site, 'x.com');
+  assert.equal(session.data().pageSalt, 's');
 });
