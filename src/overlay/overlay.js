@@ -17,7 +17,7 @@
   // Bumped whenever create()'s hooks, the cue it reads or what the person
   // does with it change. After an update, an open tab still holds the old
   // copy's global; a newer page script must not pair with it.
-  const VERSION = 5;
+  const VERSION = 6;
   if (globalThis.mindfulnessOverlay?.version === VERSION) return;
 
   // What the shell hands the overlay (a cue) and what it hands back (a
@@ -389,10 +389,15 @@
       d.append(journal);
     }
     const row = el('div', 'row-btns');
-    row.append(button('btn', practice === 'walk' ? 'Going' : 'Done', () => {
-      s.onChoice({ type: 'practice', practice, ...(journal ? { line: journal.value } : {}) });
+    /** Done, or for a journal, Open in Obsidian: the practice is taken either way. @param {'obsidian'} [openIn] */
+    const done = (openIn) => {
+      s.onChoice({ type: 'practice', practice, ...(journal ? { line: journal.value } : {}), ...(openIn ? { openIn } : {}) });
+      // After Open in Obsidian the shell doesn't close the tab, so close waits veiled.
+      if (openIn && cue.afterwards[practice] === 'close') return leaving(s, cue, 'veiled');
       afterwards(s, cue, practice);
-    }));
+    };
+    row.append(button('btn', practice === 'walk' ? 'Going' : 'Done', () => done()));
+    if (journal) row.append(button('btn ghost', 'Open in Obsidian', () => done('obsidian')));
     d.append(row);
     card.replaceChildren(d);
     s.focusSoon(d.querySelector('textarea, button'));

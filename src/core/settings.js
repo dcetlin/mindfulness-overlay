@@ -1,6 +1,7 @@
 // What a person can tune, and how stored settings are made whole. Pure.
 //
-//   settings == site limits + breath hold + chosen window + top rung + afterwards + watched sites
+//   settings == site limits + breath hold + chosen window + top rung + afterwards
+//               + Obsidian vault + watched sites
 //
 // Limits are per site, by one rule:
 //
@@ -22,6 +23,7 @@ import { normalizeSites } from './sighting.js';
 
 /**
  * afterwards: what the page does once each practice is done (vocabulary.js).
+ * obsidianVault: the vault Open in Obsidian opens; empty for the one last open.
  * @typedef {Partial<Record<Signal, number>>} SomeLimits
  * @typedef {{
  *   siteLimits: Record<string, SomeLimits>,
@@ -29,6 +31,7 @@ import { normalizeSites } from './sighting.js';
  *   windowMinutes: number,
  *   topRung: 'hold' | 'invite',
  *   afterwards: Record<Practice, Afterwards>,
+ *   obsidianVault: string,
  *   sites: string[],
  * }} Settings
  */
@@ -53,6 +56,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   windowMinutes: 15,
   topRung: 'hold',
   afterwards: Object.freeze({ breath: 'choose', posture: 'back', walk: 'veiled', journal: 'back' }),
+  obsidianVault: '',
   sites: Object.freeze(['youtube.com', 'x.com']),
 });
 
@@ -74,6 +78,9 @@ export function defaultLimitsFor(site) {
 export function limitsFor(settings, site) {
   return { ...defaultLimitsFor(site), ...settings.siteLimits[site] };
 }
+
+/** A vault's name or id is short; anything past this is not one. */
+const VAULT_MAX = 200;
 
 /** The range each number setting may take. The options page's sliders read these too. */
 export const BOUNDS = Object.freeze({
@@ -114,6 +121,7 @@ export function normalizeSettings(raw) {
     windowMinutes: clampNumber(r.windowMinutes, BOUNDS.windowMinutes, DEFAULT_SETTINGS.windowMinutes),
     topRung: r.topRung === 'invite' ? 'invite' : 'hold',
     afterwards: readAfterwards(r),
+    obsidianVault: typeof r.obsidianVault === 'string' ? r.obsidianVault.trim().slice(0, VAULT_MAX) : '',
     sites,
   };
 }

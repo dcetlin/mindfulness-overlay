@@ -217,8 +217,10 @@ test('searches without settling veil on X, and a journal line is kept', async ()
     await sleep(400);
     await page.keyboard.type('Looking for rest, finding noise.');
     await page.keyboard.press('Tab');
+    assert.equal(await browser.interceptObsidian(), true);
     await page.keyboard.press('Enter'); // Done
     await waitForRung(page, 'veil', 'end');
+    assert.deepEqual(await browser.obsidianOpened(), [], 'Done opens nothing');
     assert.equal((await overlayInside(page)).text, 'Thank you so much. I love you so much', 'the thanks line, from the default words');
     assert.deepEqual((await page.evaluate(() => window.siteHeard)).filter((k) => k !== 'Tab'), [], 'the site heard no letter or Enter while the cover was up');
 
@@ -232,6 +234,74 @@ test('searches without settling veil on X, and a journal line is kept', async ()
     assert.equal(journal[0].line, 'Looking for rest, finding noise.');
     assert.equal(signals['x.com'].hops, 0, 'a practice taken resets the signals');
     await page.waitForSelector(`${OVERLAY}[data-rung=""]`, { state: 'attached', timeout: 5000 });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Open in Obsidian sends the line to today\'s daily note, takes one journal, then follows journal\'s afterwards', async () => {
+  const { browser, page } = await open('https://x.com/home', { obsidianVault: 'Sample Vault', afterwards: { journal: 'choose' } });
+  try {
+    await spaGo(page, '/search?q=a');
+    await spaGo(page, '/search?q=b');
+    await spaGo(page, '/search?q=c');
+    await waitForRung(page, 'veil', 'practices');
+    await sleep(400);
+    await takeFromVeil(page, 'journal');
+    await waitForRung(page, 'veil', 'journal');
+    await sleep(400);
+    await page.keyboard.type('Back to the body & breath');
+    await page.keyboard.press('Tab'); // Done
+    await page.keyboard.press('Tab'); // Open in Obsidian
+    // Never launch anything: the worker only records the address.
+    assert.equal(await browser.interceptObsidian(), true, 'the stand-in is in place before the press');
+    await page.keyboard.press('Enter');
+    await waitForRung(page, 'veil', 'choice'); // journal's afterwards, here choose
+
+    for (let i = 0; i < 20 && !(await browser.storage(['journal'])).journal?.length; i++) await sleep(100);
+    const [tab] = await browser.options.evaluate(() => chrome.tabs.query({ url: 'https://x.com/*' }));
+    assert.deepEqual(await browser.obsidianOpened(), [{
+      tabId: tab.id,
+      url: 'obsidian://daily?vault=Sample%20Vault&append=true&content=Back%20to%20the%20body%20%26%20breath',
+    }], 'one address, on this tab');
+    const { journal, history } = await browser.storage(['journal', 'history']);
+    assert.deepEqual(journal.map((j) => j.line), ['Back to the body & breath'], 'the line is kept here too');
+    assert.deepEqual(Object.values(history)[0].sites['x.com'].practices, { breath: 0, posture: 0, walk: 0, journal: 1 }, 'one journal');
+    assert.equal(new URL(page.url()).pathname, '/search', 'the tab stays on its page');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Open in Obsidian with no line and no vault opens the bare daily note, and afterwards close leaves the tab open', async () => {
+  const { browser, page } = await open('https://x.com/home', { afterwards: { journal: 'close' } });
+  try {
+    await spaGo(page, '/search?q=a');
+    await spaGo(page, '/search?q=b');
+    await spaGo(page, '/search?q=c');
+    await waitForRung(page, 'veil', 'practices');
+    await sleep(400);
+    await takeFromVeil(page, 'journal');
+    await waitForRung(page, 'veil', 'journal');
+    await sleep(400);
+    await page.keyboard.type('   '); // only spaces: no line
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    assert.equal(await browser.interceptObsidian(), true, 'the stand-in is in place before the press');
+    await page.keyboard.press('Enter'); // Open in Obsidian
+    await waitForRung(page, 'veil', 'end');
+    assert.match((await overlayInside(page)).text, /the tab will wait, veiled/, 'close, after Obsidian, waits veiled');
+    for (let i = 0; i < 20; i++) {
+      const { history } = await browser.storage(['history']);
+      if (history && Object.values(history)[0]?.sites['x.com']?.practices.journal) break;
+      await sleep(100);
+    }
+    await sleep(500); // time enough for a close, were one coming
+    assert.deepEqual((await browser.obsidianOpened()).map((o) => o.url), ['obsidian://daily']);
+    assert.equal(page.isClosed(), false, 'the tab stays, so closing it cannot cancel the open');
+    const { journal, history } = await browser.storage(['journal', 'history']);
+    assert.equal(journal?.length ?? 0, 0, 'no line, nothing kept');
+    assert.equal(Object.values(history)[0].sites['x.com'].practices.journal, 1);
   } finally {
     await browser.close();
   }

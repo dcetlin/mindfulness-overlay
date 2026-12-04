@@ -23,6 +23,7 @@ import { tallyUpdate, tallyPractice, tallyWindow, tallyKeepWatching } from '../c
 import { eventsOf, scrollEvent, scrolledOn } from '../core/activity.js';
 import { PRACTICES } from '../core/vocabulary.js';
 import { limitsFor } from '../core/settings.js';
+import { obsidianUri, toObsidian } from '../core/obsidian.js';
 import {
   loadSettings, settleSettings, loadCoreState, saveCoreState, loadRotation, saveRotation, addJournalLine, loadHistory, clearHistory,
   addActivity, clearActivity, pageSalt, onStoreChange, serially,
@@ -63,7 +64,8 @@ onStoreChange((changes) => {
 });
 
 chrome.tabs.onUpdated.addListener((tabId, info) => {
-  if (info.url) step(() => seePage(tabId, info.url));
+  // An address handed to an app (Open in Obsidian) is not a page the tab went to.
+  if (info.url && !toObsidian(info.url)) step(() => seePage(tabId, info.url));
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
@@ -156,6 +158,15 @@ async function tick() {
 /** A practice taken (or a pause passed): signals start over. */
 async function practice(message, tabId) {
   if (!PRACTICES.includes(message.practice)) return;
+  const journal = message.practice === 'journal';
+  const line = journal ? journalLine(message.line) : '';
+  // Open in Obsidian goes first, ahead of the slower writes, and isn't waited
+  // on. Chrome hands the address to the app; the tab stays on its page.
+  const opened = journal && message.openIn === 'obsidian' && tabId != null;
+  if (opened) {
+    const { obsidianVault } = await loadSettings();
+    void chrome.tabs.update(tabId, { url: obsidianUri({ vault: obsidianVault, line }) }).catch(() => {});
+  }
   await update((state, now) => {
     const site = tabId != null ? state.tabs[tabId]?.site : undefined;
     return {
@@ -164,9 +175,11 @@ async function practice(message, tabId) {
       answer: { tabId: tabId ?? null, how: message.practice },
     };
   });
-  if (message.practice === 'journal') await keepJournalLine(message.line);
-  // Afterwards, close: the tab goes. (Step away after a pause is a walk.)
-  if (tabId != null && (await loadSettings()).afterwards[/** @type {Practice} */ (message.practice)] === 'close') {
+  if (line) await addJournalLine({ at: Date.now(), line });
+  // Afterwards, close: the tab goes. (Step away after a pause is a walk.) Not
+  // when it just opened Obsidian: closing it could take Chrome's "Open
+  // Obsidian?" with it, so it waits under its leave card until you're back.
+  if (tabId != null && !opened && (await loadSettings()).afterwards[/** @type {Practice} */ (message.practice)] === 'close') {
     await chrome.tabs.remove(tabId).catch(() => {});
   }
 }
@@ -357,11 +370,9 @@ async function keepDwellAlarm(on) {
   if (!on && existing) await chrome.alarms.clear(DWELL_ALARM);
 }
 
-/** @param {unknown} line */
-async function keepJournalLine(line) {
-  const text = typeof line === 'string' ? line.trim().slice(0, JOURNAL_LINE_MAX) : '';
-  if (!text) return;
-  await addJournalLine({ at: Date.now(), line: text });
+/** A journal line as it is kept and sent on: trimmed and capped, '' for none. @param {unknown} line */
+function journalLine(line) {
+  return typeof line === 'string' ? line.trim().slice(0, JOURNAL_LINE_MAX) : '';
 }
 
 async function syncSites() {

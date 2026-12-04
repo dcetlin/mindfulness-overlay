@@ -104,6 +104,31 @@ export async function launch(port, extensionDir = EXTENSION_DIR) {
     async plantDwellAlarm() {
       await worker.evaluate(() => chrome.alarms.create('dwell', { periodInMinutes: 1 }));
     },
+    /**
+     * Stand in for Chrome handing an obsidian:// address to the app: the
+     * worker's chrome.tabs.update records it and goes no further, so nothing
+     * is ever launched. Any other address goes through as before. Returns
+     * whether the stand-in is in place: the worker that would open it, now.
+     */
+    async interceptObsidian() {
+      return worker.evaluate(() => {
+        const g = /** @type {any} */ (globalThis);
+        if (!g.obsidianOpened) {
+          const real = chrome.tabs.update.bind(chrome.tabs);
+          g.obsidianOpened = [];
+          const standIn = (id, props) => (String(props?.url).startsWith('obsidian:')
+            ? (g.obsidianOpened.push({ tabId: id, url: props.url }), Promise.resolve(undefined))
+            : real(id, props));
+          Object.defineProperty(chrome.tabs, 'update', { value: standIn, configurable: true, writable: true });
+          g.obsidianStandIn = standIn;
+        }
+        return chrome.tabs.update === g.obsidianStandIn;
+      });
+    },
+    /** The obsidian:// addresses the worker was asked to open, since interceptObsidian. */
+    async obsidianOpened() {
+      return worker.evaluate(() => /** @type {any} */ (globalThis).obsidianOpened ?? null);
+    },
     /** Is the minute alarm that accounts dwell running? */
     async dwellAlarm() {
       return worker.evaluate(() => chrome.alarms.get('dwell').then((a) => !!a));
