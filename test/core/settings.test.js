@@ -68,3 +68,10 @@ test('afterwards: one per practice, with defaults; v1.2\'s walkTab closed become
   assert.equal(normalizeSettings({ walkTab: 'closed', afterwards: { walk: 'back' } }).afterwards.walk, 'back', 'a walk afterwards set since wins');
   assert.equal('walkTab' in normalizeSettings({ walkTab: 'closed' }), false, 'the old key goes with the next save');
 });
+
+test('Obsidian vault: empty by default, trimmed, capped, and junk is none', () => {
+  assert.equal(normalizeSettings({}).obsidianVault, '');
+  assert.equal(normalizeSettings({ obsidianVault: '  Sample Vault  ' }).obsidianVault, 'Sample Vault');
+  assert.equal(normalizeSettings({ obsidianVault: 42 }).obsidianVault, '');
+  assert.equal(normalizeSettings({ obsidianVault: 'v'.repeat(500) }).obsidianVault.length, 200);
+});

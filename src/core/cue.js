@@ -6,7 +6,8 @@
 //                as the veil offers it. A cue carries them in order (offers).
 //   choice    == what the person chose that changes state: a practice taken,
 //                a chosen window, or Keep watching (one more in the run).
-//                Page → background, sent as it is.
+//                Page → background, sent as it is. A journal taken with
+//                Open in Obsidian says so (openIn); the shell opens it.
 //   dismissal == the person goes back to the page now: keep watching, or
 //                back on purpose. It stays in the page, which resumes what
 //                it paused. (A practice ends without one; the page stays paused.)
@@ -99,7 +100,7 @@ const WALK_HINT = Object.freeze({
  */
 
 /**
- * @typedef {{ type: 'practice', practice: Practice, line?: string }
+ * @typedef {{ type: 'practice', practice: Practice, line?: string, openIn?: 'obsidian' }
  *   | { type: 'chosen-window', minutes?: number }
  *   | { type: 'keep-watching' }} Choice
  */

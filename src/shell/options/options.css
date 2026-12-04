@@ -129,7 +129,8 @@ input.limit:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px var(--breat
 .steps > li:nth-child(3){border-left-color:var(--breath)}
 .steps .at{font:12px var(--f-mono);color:var(--muted);margin-left:6px}
 .after{display:grid;gap:8px;max-width:460px}
-.after label{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.after label{display:grid;grid-template-columns:112px minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.after .vault{margin-top:6px}
 
 /* ── Where does it watch ── */
 .sites{list-style:none;margin:0;padding:0;display:grid}

@@ -67,41 +67,43 @@ flowchart TD
   Y --> Z1["showWhisper"]
   Y --> Z2["showVeil (featured + three, keepWatching) → takePractice → afterwards"]
   Y --> Z3["showPause → holdRing → afterwards (showChoice …)"]
-  Z2 -->|"choice: practice / keep-watching"| Q["page.js send"]
+  Z2 -->|"choice: practice (journal: Done, or openIn obsidian) / keep-watching"| Q["page.js send"]
   Z3 -->|"choice: practice / chosen-window"| Q
-  Q -->|"MESSAGE.practice"| PR["practice → update(onPractice) → afterPractice; afterwards close → the tab goes"]
+  Q -->|"MESSAGE.practice"| PR["practice → update(onPractice) → afterPractice; afterwards close (not after Obsidian) → the tab goes"]
+  PR -->|"journal, openIn obsidian (first)"| OB["obsidianUri (vault, line) → tabs.update: the tab hands obsidian://daily to the app"]
   Q -->|"MESSAGE.chosenWindow"| CW["chooseWindow → update(onChosenWindow) → onPractice"]
   Q -->|"MESSAGE.keepWatching"| KW["keepWatching → update(onKeepWatching) → kept + 1; tally"]
 ```
 
 | Arrow | Proof |
 |---|---|
-| tabs.onUpdated → seePage | `src/shell/background.js:65–66` |
-| page.js report → attend | `src/shell/page.js:100`, `src/shell/background.js:81–82` |
-| alarm → tick | `src/shell/background.js:73–74` |
-| tabs.onRemoved → update(onTabClosed) | `src/shell/background.js:69–70` |
-| seePage and attend → toSighting, pageKey | `src/shell/background.js:113–114, 130–131` |
-| seePage, attend, tick → update | `src/shell/background.js:115, 132, 150` |
-| update → change | `src/shell/background.js:247–250` |
-| change → onTabPage, onTabAttention, onTick | `src/shell/background.js:116, 138–139, 151` |
+| tabs.onUpdated → seePage (an `obsidian:` address passed by) | `src/shell/background.js:66–68`; `src/core/obsidian.js:12` |
+| page.js report → attend | `src/shell/page.js:100`, `src/shell/background.js:83–84` |
+| alarm → tick | `src/shell/background.js:75–76` |
+| tabs.onRemoved → update(onTabClosed) | `src/shell/background.js:71–72` |
+| seePage and attend → toSighting, pageKey | `src/shell/background.js:115–116, 132–133` |
+| seePage, attend, tick → update | `src/shell/background.js:117, 134, 152` |
+| update → change | `src/shell/background.js:260–263` |
+| change → onTabPage, onTabAttention, onTick | `src/shell/background.js:118, 140–141, 153` |
 | → countOutsideWindow, directly or through settle | `src/core/state.js:145, 172` (directly); `:138, 191, 228, 242` (settle) → `:429` |
 | countOutsideWindow → onPage, onArrive, onStay | `src/core/state.js:145, 172, 430` (the change each passes), `:408–412` (where it is applied) |
-| update → limitsFor → rungDue | `src/shell/background.js:274`; `src/core/settings.js:74–76` |
+| update → limitsFor → rungDue | `src/shell/background.js:287`; `src/core/settings.js:78–80` |
 | rungDue → signalValues → driftOf → nextRung → rungFor | `src/core/state.js:301–304`; `src/core/drift.js:78` |
-| show → sendCue → cueFor | `src/shell/background.js:270, 276, 281, 341`; `src/core/cue.js:132, 159` |
-| MESSAGE.cue → page.js → overlay show | `src/shell/background.js:343–346`; `src/shell/page.js:180` |
+| show → sendCue → cueFor | `src/shell/background.js:283, 289, 294, 354`; `src/core/cue.js:133, 160` |
+| MESSAGE.cue → page.js → overlay show | `src/shell/background.js:356–359`; `src/shell/page.js:180` |
 | show → the three rungs | `src/overlay/overlay.js:112, 116, 117` |
-| showVeil → takePractice; showPause → holdRing → afterwards → showChoice | `src/overlay/overlay.js:328, 335, 416–418, 613` |
-| choice → page.js send | `src/overlay/overlay.js:353, 393, 417, 596, 629`; `src/shell/page.js:39` |
-| MESSAGE.practice → practice → onPractice → afterPractice | `src/shell/background.js:84–85, 162`; `src/core/state.js:256` |
-| MESSAGE.keepWatching → keepWatching → onKeepWatching → kept + 1, tallyKeepWatching | `src/shell/background.js:87–88, 175–180`; `src/core/state.js:269`; `src/core/signals.js:168` |
-| MESSAGE.chosenWindow → chooseWindow → onChosenWindow → onPractice | `src/shell/background.js:90–91, 193`; `src/core/state.js:284` |
-| update → owedDue → owedNow, stepUp; the cue's quiet line → owedLine | `src/shell/background.js:267–271`; `src/core/state.js:316, 333, 336`; `src/core/drift.js:66, 93`; `src/core/cue.js:159` |
-| overlay show → reply shown → onRungShown, or onRungMissed | `src/overlay/overlay.js:105–120`; `src/shell/page.js:179–184`; `src/shell/background.js:281–288, 350`; `src/core/state.js:366, 384` |
+| showVeil → takePractice; showPause → holdRing → afterwards → showChoice | `src/overlay/overlay.js:328, 335, 421–423, 618` |
+| choice → page.js send | `src/overlay/overlay.js:353, 394, 422, 601, 634`; `src/shell/page.js:39` |
+| MESSAGE.practice → practice → onPractice → afterPractice | `src/shell/background.js:86–87, 173`; `src/core/state.js:256` |
+| Open in Obsidian → choice openIn obsidian → practice → obsidianUri → tabs.update, first; no close after (close waits veiled) | `src/overlay/overlay.js:392–400`; `src/shell/background.js:165–169, 182`; `src/core/obsidian.js:19–26` |
+| MESSAGE.keepWatching → keepWatching → onKeepWatching → kept + 1, tallyKeepWatching | `src/shell/background.js:89–90, 188–193`; `src/core/state.js:269`; `src/core/signals.js:168` |
+| MESSAGE.chosenWindow → chooseWindow → onChosenWindow → onPractice | `src/shell/background.js:92–93, 206`; `src/core/state.js:284` |
+| update → owedDue → owedNow, stepUp; the cue's quiet line → owedLine | `src/shell/background.js:280–284`; `src/core/state.js:316, 333, 336`; `src/core/drift.js:66, 93`; `src/core/cue.js:160` |
+| overlay show → reply shown → onRungShown, or onRungMissed | `src/overlay/overlay.js:105–120`; `src/shell/page.js:179–184`; `src/shell/background.js:294–301, 363`; `src/core/state.js:366, 384` |
 | attention lost, or ended by another tab gaining it → loseAttention → leave → owe; another page → owe (the cover stays); a tab closed, a fresh page → drop | `src/core/state.js:142, 171, 179, 190, 213, 243, 448, 462, 475` |
-| page.js report → attend: places only a tab not yet known; a fresh page (or one back from the back-forward cache) → onFreshPage | `src/shell/page.js:97–100, 164–170`; `src/shell/background.js:138`; `src/core/state.js:210` |
+| page.js report → attend: places only a tab not yet known; a fresh page (or one back from the back-forward cache) → onFreshPage | `src/shell/page.js:97–100, 164–170`; `src/shell/background.js:140`; `src/core/state.js:210` |
 | a self-reload → takeCarried → withoutCovers | `src/shell/store.js:236`; `src/core/state.js:486` |
-| update → forgetRested (a rest measured from before the change) | `src/shell/background.js:251`; `src/core/state.js:352` |
+| update → forgetRested (a rest measured from before the change) | `src/shell/background.js:264`; `src/core/state.js:352` |
 | practice, chosen window, Keep watching → answered (nothing owed) | `src/core/state.js:255, 270, 495` |
 
 ## Keeping current
@@ -122,10 +124,10 @@ flowchart TD
 
 | Arrow | Proof |
 |---|---|
-| onInstalled, onStartup → loaded, syncSites | `src/shell/background.js:49–57` |
+| onInstalled, onStartup → loaded, syncSites | `src/shell/background.js:50–58` |
 | loaded → takeCarried, note the stamp, keep the alarm (unpacked only) | `src/shell/current.js:24–30`; `src/shell/store.js:202–237` |
 | syncSites → registerSites → executeScript into open watched tabs | `src/shell/sites.js:26, 41–47` |
-| alarm 'current' → check | `src/shell/background.js:75` |
+| alarm 'current' → check | `src/shell/background.js:77` |
 | check → readStamp → reloadDue → carrySession → runtime.reload | `src/shell/current.js:33–43, 49–56`; `src/core/stamp.js:22, 29, 43, 59` |
 | new page script → ARRIVED → old copy live() → standDown → overlay off | `src/shell/page.js:27, 66–76, 172–173`; `src/overlay/overlay.js:123–125` |
 | MESSAGE.cue → settleCue → the rungs | `src/shell/page.js:180`; `src/overlay/overlay.js:61, 81, 91, 105` |
@@ -222,12 +224,12 @@ From events like these: which site leads to which (`arrive.from`), how long a mo
 
 | Arrow | Proof |
 |---|---|
-| update → changed → eventsOf → logActivity → addActivity | `src/shell/background.js:259, 295, 304`; `src/core/activity.js:72` |
-| an answer, and to which rung; a dodge, once leaving stands | `src/shell/background.js:164, 179, 201`; `src/core/activity.js:75, 86–108, 134` |
+| update → changed → eventsOf → logActivity → addActivity | `src/shell/background.js:272, 308, 317`; `src/core/activity.js:72` |
+| an answer, and to which rung; a dodge, once leaving stands | `src/shell/background.js:175, 192, 214`; `src/core/activity.js:75, 86–108, 134` |
 | arrive, rest, from where and the gap; a stretch's end | `src/core/activity.js:111–119, 148, 161` |
-| page.js scroll → flushScroll (a minute, a look away, an in-page navigation) → MESSAGE.scroll → scrolled → scrolledOn, scrollEvent | `src/shell/page.js:95, 135, 144, 155, 156`; `src/shell/background.js:93–95, 215`; `src/core/activity.js:183, 197` |
+| page.js scroll → flushScroll (a minute, a look away, an in-page navigation) → MESSAGE.scroll → scrolled → scrolledOn, scrollEvent | `src/shell/page.js:95, 135, 144, 155, 156`; `src/shell/background.js:95–97, 228`; `src/core/activity.js:183, 197` |
 | addActivity → addToDay; prune | `src/shell/store.js:142, 156`; `src/core/activity.js:211` |
-| Export → activityExport; Clear → clearActivity | `src/shell/options/options.js:307, 318`; `src/core/activity.js:233`; `src/shell/background.js:97`; `src/shell/store.js:177` |
+| Export → activityExport; Clear → clearActivity | `src/shell/options/options.js:307, 318`; `src/core/activity.js:233`; `src/shell/background.js:99`; `src/shell/store.js:177` |
 
 ## Levels of scale, as nested centers
 
@@ -268,21 +270,21 @@ flowchart LR
 
 | Property | How the code holds it | Evidence |
 |---|---|---|
-| Levels of scale | manifest → three folders named for what they may touch → modules → sections within a module → pure `(state, …, now)` functions. The overlay has its own middle level: a stage, then one group per rung. | `test/layers.test.js:1–6`; `src/overlay/overlay.js:133, 298, 313, 401, 604`; `src/core/signals.js:82–115` |
+| Levels of scale | manifest → three folders named for what they may touch → modules → sections within a module → pure `(state, …, now)` functions. The overlay has its own middle level: a stage, then one group per rung. | `test/layers.test.js:1–6`; `src/overlay/overlay.js:133, 298, 313, 406, 609`; `src/core/signals.js:82–115` |
 | Strong centers | `vocabulary.js` is the glossary everything names itself from; `background.js` is the shell's center; `CoreState` names what the core holds. | `src/core/vocabulary.js:1–11`; `src/shell/background.js:1–4`; `src/core/state.js:3` |
-| Thick boundaries | Inbound: the URL stops at the sighting. Outbound: every message type is a `MESSAGE` name, and choices that cross are separate from dismissals that stay in the page. Storage: one module. Look: a closed shadow root. Into the overlay: every cue settled against what ships, by one rule. | `src/core/sighting.js:90–95`; `src/core/cue.js:42–51, 101–107`; `test/core/gate.test.js`; `src/shell/store.js:1–2`; `src/overlay/overlay.js:141`; the overlay's own gate, `src/overlay/overlay.js:48–91` |
+| Thick boundaries | Inbound: the URL stops at the sighting. Outbound: every message type is a `MESSAGE` name, and choices that cross are separate from dismissals that stay in the page. Storage: one module. Look: a closed shadow root. Into the overlay: every cue settled against what ships, by one rule. | `src/core/sighting.js:90–95`; `src/core/cue.js:43–52, 102–108`; `test/core/gate.test.js`; `src/shell/store.js:1–2`; `src/overlay/overlay.js:141`; the overlay's own gate, `src/overlay/overlay.js:48–91` |
 | Alternating repetition | The same event shape at each scale, each with its own difference: `onPage` / `onArrive` / `onStay` in signals; `onTabPage` / `onTabAttention` / `onTick` / `onTabClosed` in state. | `src/core/signals.js:82, 96, 112`; `src/core/state.js:133, 164, 223, 240` |
-| Positive space | What sits between modules is shaped: `Cue`, `Offer`, `Choice`, `Dismissal`, `Message`; storage keys behind named accessors. | `src/core/cue.js:77–114`; `src/shell/store.js:29–194` |
-| Good shape | A record in, a record out; `cueFor` takes one object; the overlay's rungs each take `(stage, cue)`. | `src/core/cue.js:129`; `src/overlay/overlay.js:301, 321, 409` |
-| Local symmetries | `afterRest` / `afterPractice`; `loadX` / `saveX` in the store; `showWhisper` / `showVeil` / `showPause`. | `src/core/signals.js:65, 145`; `src/shell/store.js:32–72`; `src/overlay/overlay.js:301, 321, 409` |
-| Deep interlock | Words groups are the rungs, practices and moments (`GROUPS`); the veil shows the cue's offers, featuring one by the words' own rotation; step away is a walk; a passed pause is a breath practice; every practice ends in its afterwards, and walk's old setting became one case of it. | `src/core/words.js:20`; `src/overlay/overlay.js:333, 624–629, 417` |
+| Positive space | What sits between modules is shaped: `Cue`, `Offer`, `Choice`, `Dismissal`, `Message`; storage keys behind named accessors. | `src/core/cue.js:78–115`; `src/shell/store.js:29–194` |
+| Good shape | A record in, a record out; `cueFor` takes one object; the overlay's rungs each take `(stage, cue)`. | `src/core/cue.js:130`; `src/overlay/overlay.js:301, 321, 414` |
+| Local symmetries | `afterRest` / `afterPractice`; `loadX` / `saveX` in the store; `showWhisper` / `showVeil` / `showPause`. | `src/core/signals.js:65, 145`; `src/shell/store.js:32–72`; `src/overlay/overlay.js:301, 321, 414` |
+| Deep interlock | Words groups are the rungs, practices and moments (`GROUPS`); the veil shows the cue's offers, featuring one by the words' own rotation; step away is a walk; a passed pause is a breath practice; every practice ends in its afterwards, and walk's old setting became one case of it. | `src/core/words.js:20`; `src/overlay/overlay.js:333, 629–634, 422` |
 | Contrast | The core has no `chrome.*` and no DOM; the overlay has the DOM and no `chrome.*`; the shell is all `chrome.*`. | `test/layers.test.js:18–31` |
 | Gradients | Rungs at 1× / 1.5× / 2×; the cover's `dim` → `dark`; the cost of passing grows: nothing → a few seconds → a breath. | `src/core/vocabulary.js:58`; `src/overlay/overlay.css` (`.cover.dim`, `.cover.dark`) |
-| Roughness | `kindOf`'s path heuristics; a pause may replace an unanswered veil; `topRung: 'invite'`. | `src/core/sighting.js:78–82`; `src/overlay/overlay.js:113–115`; `src/core/settings.js:30` |
-| Echoes | `==` equations across vocabulary, sighting, settings, state, cue, store and overlay; the README's rung costs match the code. | `src/core/cue.js:3–15`; `src/core/state.js:3`; `src/overlay/overlay.js:8–10` |
+| Roughness | `kindOf`'s path heuristics; a pause may replace an unanswered veil; `topRung: 'invite'`. | `src/core/sighting.js:78–82`; `src/overlay/overlay.js:113–115`; `src/core/settings.js:32` |
+| Echoes | `==` equations across vocabulary, sighting, settings, state, cue, store and overlay; the README's rung costs match the code. | `src/core/cue.js:3–16`; `src/core/state.js:3`; `src/overlay/overlay.js:8–10` |
 | The void | Core files of 61–239 lines, most under 140, and `state.js` at 505, which now holds the tabs and what they owe (a candidate to split, at `owed`); section rules in background, store and overlay; the overlay's CSS in its own file. | `src/overlay/overlay.css`; `src/shell/store.js:29` |
-| Simplicity and inner calm | No build step. One path through `update()`: load → change → find rungs due (a rung owed first) → show them → tally the day and what was drawn → save the signals and the tally in one `storage.local` write → keep the alarm → log the change's activity. | `src/shell/background.js:247–310` |
-| Not-separateness | The overlay speaks only words from the words system (its own lines are the moments `choose`, `thanks`, `leave`); nothing dead-ends (the old `'back'` choice is gone). Practice labels and hints are fixed text, named once. | `src/core/vocabulary.js:38`; `src/overlay/overlay.js:614, 585, 639`; `src/core/cue.js:61–74` |
+| Simplicity and inner calm | No build step. One path through `update()`: load → change → find rungs due (a rung owed first) → show them → tally the day and what was drawn → save the signals and the tally in one `storage.local` write → keep the alarm → log the change's activity. | `src/shell/background.js:260–323` |
+| Not-separateness | The overlay speaks only words from the words system (its own lines are the moments `choose`, `thanks`, `leave`); nothing dead-ends (the old `'back'` choice is gone). Practice labels and hints are fixed text, named once. | `src/core/vocabulary.js:38`; `src/overlay/overlay.js:619, 590, 644`; `src/core/cue.js:62–75` |
 
 ## Names, as equations
 
@@ -356,3 +358,9 @@ New in v1.5, the activity log:
 - `scroll == screen-heights scrolled on a feed with attention, and over how long` (`ms`): each minute, or sooner when attention goes or the page changes in place (`currententrychange`). A report arriving within `SCROLL_LATE_MS` of its tab's page change is about the page before (`TabPlace.was`, `scrolledOn`). Not a signal, and not in drift
 - `focus` ends at a change of site in the same tab, and at a sleep: a span past `MAX_SPAN_MINUTES` ends the stretch at the cap (`settle` starts a new one), then a `rest` and an `arrive` when the gap is a rest's
 - `ActivityDay == one day's events, at most DAY_MAX (2,000), and how many more were dropped`
+
+New in v1.6:
+
+- `Open in Obsidian == the journal practice, taken as Done takes it, + its line opened in today's daily note`. The choice carries `openIn: 'obsidian'`; the shell opens it first, then takes the practice, and journal's afterwards follows as for Done, except that the shell doesn't close the tab (afterwards close), which could cancel Chrome's "Open Obsidian?". On the card, close then waits veiled. The `obsidian:` address the tab is pointed at is not a page it went to: `tabs.onUpdated` passes it by (`toObsidian`)
+- `obsidian uri == obsidian://daily + vault, if one is set + the line, appended, if one was typed` (`obsidianUri`, `src/core/obsidian.js`). `daily` is core Obsidian's own action, with the Daily notes core plugin on; it takes the parameters of `new`, so `append` + `content` add the line at the end of the note. Each value is encoded whole
+- `obsidianVault == the vault Open in Obsidian opens, by name or id; empty for the one last open` (a setting, in `storage.local` only)
