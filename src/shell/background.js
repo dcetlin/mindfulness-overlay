@@ -172,7 +172,7 @@ async function practice(message, tabId) {
     return {
       state: onPractice(state),
       record: (history) => (site ? tallyPractice(history, site, message.practice, now) : history),
-      answer: { tabId: tabId ?? null, how: message.practice },
+      answer: { tabId: tabId ?? null, how: message.practice, ...(message.practice === 'breath' && message.latched === true ? { latched: true } : {}) },
     };
   });
   if (line) await addJournalLine({ at: Date.now(), line });

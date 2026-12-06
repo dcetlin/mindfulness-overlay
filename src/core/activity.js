@@ -10,7 +10,8 @@
 //              whether it was owed
 //   answer  == a veil or pause answered: how (a practice's name, `kept`,
 //              `chosen`, or `dodged`, when it was left), and ms from drawn
-//              to answered
+//              to answered; `latched: true` on a breath that passed hands
+//              free, and absent otherwise
 //   rest    == attention was away from every watched site for a rest or
 //              longer: from `since` until `at`, when it came back. Logged as
 //              it ends; while nothing is watched the worker sleeps, so a
@@ -39,13 +40,13 @@ import { spanOf } from './state.js';
  * @typedef {{ at: number, site: string | null }} At
  * @typedef {At & { kind: 'arrive', page: PageKind, from: string | null, gapMs: number | null }} Arrive
  * @typedef {At & { kind: 'rung', rung: Rung, signal: Signal | null, value: number | null, owed: boolean }} RungEvent
- * @typedef {At & { kind: 'answer', rung: 'veil' | 'pause', how: Practice | 'kept' | 'chosen' | 'dodged', ms: number | null }} Answer
+ * @typedef {At & { kind: 'answer', rung: 'veil' | 'pause', how: Practice | 'kept' | 'chosen' | 'dodged', ms: number | null, latched?: true }} Answer
  * @typedef {At & { kind: 'rest', since: number }} Rest
  * @typedef {At & { kind: 'focus', ms: number }} Focus
  * @typedef {At & { kind: 'scroll', screens: number, ms: number }} Scroll
  * @typedef {Arrive | RungEvent | Answer | Rest | Focus | Scroll} ActivityEvent
  * @typedef {{ events: ActivityEvent[], dropped: number }} ActivityDay
- * @typedef {{ tabId: number | null, how: Practice | 'kept' | 'chosen' }} AnswerTaken  an answer, and the tab it came from
+ * @typedef {{ tabId: number | null, how: Practice | 'kept' | 'chosen', latched?: true }} AnswerTaken  an answer, and the tab it came from; latched: a breath passed hands free
  */
 
 /**
@@ -105,7 +106,7 @@ export function eventsOf({ before, after, shown, answer = null, now }) {
   if (answer) {
     const up = answered?.tab.up;
     const rung = up?.rung ?? before.owed?.rung;
-    if (rung) out.push({ at: now, site: (up ? answered?.tab.site : before.owed?.site) ?? null, kind: 'answer', rung, how: answer.how, ms: up ? now - up.at : null });
+    if (rung) out.push({ at: now, site: (up ? answered?.tab.site : before.owed?.site) ?? null, kind: 'answer', rung, how: answer.how, ms: up ? now - up.at : null, ...(answer.latched ? { latched: true } : {}) });
   }
 
   // A watched page came in front of you: attention arrived, a new page did in
