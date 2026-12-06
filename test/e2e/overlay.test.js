@@ -528,6 +528,28 @@ test('after Step away on an invitation-only pause, a held key passes no breath u
   }
 });
 
+test('a breath already filling when Step away is pressed stops there: no breath passes under the leave card (#19)', async () => {
+  const { browser, page } = await open('https://www.youtube.com/', { topRung: 'invite', siteLimits: { 'youtube.com': { chain: 1 } } });
+  try {
+    await spaGo(page, '/watch?v=1');
+    await spaGo(page, '/watch?v=2');
+    await waitForRung(page, 'pause', 'hold');
+    await sleep(4400); // the choices beside the ring are ready
+    await page.keyboard.press('Tab'); // from the ring to Step away
+    await page.keyboard.down('KeyH'); // a hold starts, focus on Step away
+    await sleep(300);
+    await page.keyboard.press('Enter'); // Step away, the ring still filling
+    await waitForRung(page, 'pause', 'end');
+    await sleep(4000); // longer than the three-second breath
+    await page.keyboard.up('KeyH');
+    assert.deepEqual(await rungOf(page), { rung: 'pause', card: 'end' }, 'still leaving; no breath passed');
+    const { history } = await browser.storage(['history']);
+    assert.deepEqual(Object.values(history)[0].sites['youtube.com'].practices, { breath: 0, posture: 0, walk: 1, journal: 0 });
+  } finally {
+    await browser.close();
+  }
+});
+
 test('nothing runs on a site that is not watched', async () => {
   const { browser, page } = await open('https://example.org/', { siteLimits: both({ ...LIMITS, chain: 1 }) });
   try {

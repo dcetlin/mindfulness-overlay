@@ -649,6 +649,14 @@
     // Focus moving lets a key's hold go; a press on the ring moves focus to
     // it, which must not let go of the press itself.
     s.root.addEventListener('focusout', () => owner === 'pointer' || letGo(), { signal: s.outside });
+    // The card going (clearTimers aborts s.outside, with the timers) stops
+    // the ring too: a frame already asked for would fill on under the next
+    // card and pass a breath there (#19).
+    s.outside.addEventListener('abort', () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      filling = false;
+    }, { once: true });
     window.addEventListener('blur', end, { signal: s.outside });
     document.addEventListener('visibilitychange', end, { signal: s.outside });
     return ring;
@@ -705,8 +713,9 @@
    */
   function stepAway(s, cue) {
     // The breath is over, held or not: on an invitation-only pause, Step away
-    // comes before any hold, and the ring must not go on listening under the
-    // card that follows (endCard keeps a dark cover as it is).
+    // can come before a hold or in the middle of one, and the ring must not go
+    // on listening or filling under the card that follows (endCard keeps a
+    // dark cover as it is): clearTimers drops its listeners and its frame (#19).
     s.clearTimers();
     s.onChoice({ type: 'practice', practice: 'walk' });
     leaving(s, cue, cue.afterwards.walk === 'close' ? 'close' : 'veiled');

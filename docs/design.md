@@ -92,8 +92,8 @@ flowchart TD
 | show → sendCue → cueFor | `src/shell/background.js:283, 289, 294, 354`; `src/core/cue.js:133, 160` |
 | MESSAGE.cue → page.js → overlay show | `src/shell/background.js:356–359`; `src/shell/page.js:180` |
 | show → the three rungs | `src/overlay/overlay.js:118, 122, 123` |
-| showVeil → takePractice; showPause → holdRing → afterwards → showChoice | `src/overlay/overlay.js:344, 351, 437–439, 695` |
-| choice → page.js send | `src/overlay/overlay.js:369, 410, 438, 678, 711`; `src/shell/page.js:39` |
+| showVeil → takePractice; showPause → holdRing → afterwards → showChoice | `src/overlay/overlay.js:344, 351, 437–439, 703` |
+| choice → page.js send | `src/overlay/overlay.js:369, 410, 438, 686, 720`; `src/shell/page.js:39` |
 | MESSAGE.practice → practice → onPractice → afterPractice | `src/shell/background.js:86–87, 173`; `src/core/state.js:256` |
 | Open in Obsidian → choice openIn obsidian → practice → obsidianUri → tabs.update, first; no close after (close waits veiled) | `src/overlay/overlay.js:408–416`; `src/shell/background.js:165–169, 182`; `src/core/obsidian.js:19–26` |
 | MESSAGE.keepWatching → keepWatching → onKeepWatching → kept + 1, tallyKeepWatching | `src/shell/background.js:89–90, 188–193`; `src/core/state.js:269`; `src/core/signals.js:168` |
@@ -122,6 +122,8 @@ stateDiagram-v2
   held --> passed: holdSeconds filled
   latched --> passed: holdSeconds filled (the answer carries latched true)
   passed --> [*]
+  held --> [*]: the card goes (Step away, Back on purpose, the cover closing): its frame is cancelled
+  latched --> [*]: the card goes: its frame is cancelled
 ```
 
 The key or press that ends a latch starts no hold of its own. A press lets the hold go even with its key still down: wherever it lands, a press can move focus, and focus moving lets a key's hold go, so a press always does. A pointer's hold has no latch, and Shift alone starts nothing: Shift is never a hold's key.
@@ -129,12 +131,13 @@ The key or press that ends a latch starts no hold of its own. A press lets the h
 | Edge | Proof |
 |---|---|
 | drains → held: a fresh key, or a press on the ring | `src/overlay/overlay.js:547, 631, 578` |
-| held → drains: its own release, focus, a chord, blur or hidden | `src/overlay/overlay.js:637–638, 580, 651, 613, 652–653` |
+| held → drains: its own release, focus, a chord, blur or hidden | `src/overlay/overlay.js:637–638, 580, 651, 613, 660–661` |
 | held → latched: a fresh Shift while a key's hold fills | `src/overlay/overlay.js:625–626` |
 | latched → latched: its key let go; Shift's repeat isn't fresh | `src/overlay/overlay.js:637, 619` |
 | latched → held, or drains: any fresh key; the hold is its own key's again if that is down | `src/overlay/overlay.js:619–623, 569–571` |
-| latched → drains: a press on the stage, focus, a chord, blur or hidden | `src/overlay/overlay.js:644–648, 651, 556–559, 613, 652–653` |
+| latched → drains: a press on the stage, focus, a chord, blur or hidden | `src/overlay/overlay.js:644–648, 651, 556–559, 613, 660–661` |
 | → passed; a latched pass says so on the answer | `src/overlay/overlay.js:535–542, 438`; `src/shell/background.js:175`; `src/core/activity.js:109` |
+| held or latched → the card goes: clearTimers aborts the card's listeners, and the ring cancels its frame (#19) | `src/overlay/overlay.js:194–199, 652–659` |
 
 ## Keeping current
 
@@ -301,21 +304,21 @@ flowchart LR
 
 | Property | How the code holds it | Evidence |
 |---|---|---|
-| Levels of scale | manifest → three folders named for what they may touch → modules → sections within a module → pure `(state, …, now)` functions. The overlay has its own middle level: a stage, then one group per rung. | `test/layers.test.js:1–6`; `src/overlay/overlay.js:139, 314, 329, 422, 686`; `src/core/signals.js:82–115` |
+| Levels of scale | manifest → three folders named for what they may touch → modules → sections within a module → pure `(state, …, now)` functions. The overlay has its own middle level: a stage, then one group per rung. | `test/layers.test.js:1–6`; `src/overlay/overlay.js:139, 314, 329, 422, 694`; `src/core/signals.js:82–115` |
 | Strong centers | `vocabulary.js` is the glossary everything names itself from; `background.js` is the shell's center; `CoreState` names what the core holds. | `src/core/vocabulary.js:1–11`; `src/shell/background.js:1–4`; `src/core/state.js:3` |
 | Thick boundaries | Inbound: the URL stops at the sighting. Outbound: every message type is a `MESSAGE` name, and choices that cross are separate from dismissals that stay in the page. Storage: one module. Look: a closed shadow root. Into the overlay: every cue settled against what ships, by one rule. | `src/core/sighting.js:90–95`; `src/core/cue.js:43–52, 102–108`; `test/core/gate.test.js`; `src/shell/store.js:1–2`; `src/overlay/overlay.js:147`; the overlay's own gate, `src/overlay/overlay.js:54–97` |
 | Alternating repetition | The same event shape at each scale, each with its own difference: `onPage` / `onArrive` / `onStay` in signals; `onTabPage` / `onTabAttention` / `onTick` / `onTabClosed` in state. | `src/core/signals.js:82, 96, 112`; `src/core/state.js:133, 164, 223, 240` |
 | Positive space | What sits between modules is shaped: `Cue`, `Offer`, `Choice`, `Dismissal`, `Message`; storage keys behind named accessors. | `src/core/cue.js:78–115`; `src/shell/store.js:29–194` |
 | Good shape | A record in, a record out; `cueFor` takes one object; the overlay's rungs each take `(stage, cue)`. | `src/core/cue.js:130`; `src/overlay/overlay.js:317, 337, 430` |
 | Local symmetries | `afterRest` / `afterPractice`; `loadX` / `saveX` in the store; `showWhisper` / `showVeil` / `showPause`. | `src/core/signals.js:65, 145`; `src/shell/store.js:32–72`; `src/overlay/overlay.js:317, 337, 430` |
-| Deep interlock | Words groups are the rungs, practices and moments (`GROUPS`); the veil shows the cue's offers, featuring one by the words' own rotation; step away is a walk; a passed pause is a breath practice; every practice ends in its afterwards, and walk's old setting became one case of it. | `src/core/words.js:20`; `src/overlay/overlay.js:349, 706–711, 438` |
+| Deep interlock | Words groups are the rungs, practices and moments (`GROUPS`); the veil shows the cue's offers, featuring one by the words' own rotation; step away is a walk; a passed pause is a breath practice; every practice ends in its afterwards, and walk's old setting became one case of it. | `src/core/words.js:20`; `src/overlay/overlay.js:349, 714–720, 438` |
 | Contrast | The core has no `chrome.*` and no DOM; the overlay has the DOM and no `chrome.*`; the shell is all `chrome.*`. | `test/layers.test.js:18–31` |
 | Gradients | Rungs at 1× / 1.5× / 2×; the cover's `dim` → `dark`; the cost of passing grows: nothing → a few seconds → a breath. | `src/core/vocabulary.js:58`; `src/overlay/overlay.css` (`.cover.dim`, `.cover.dark`) |
 | Roughness | `kindOf`'s path heuristics; a pause may replace an unanswered veil; `topRung: 'invite'`. | `src/core/sighting.js:78–82`; `src/overlay/overlay.js:119–121`; `src/core/settings.js:32` |
 | Echoes | `==` equations across vocabulary, sighting, settings, state, cue, store and overlay; the README's rung costs match the code. | `src/core/cue.js:3–16`; `src/core/state.js:3`; `src/overlay/overlay.js:8–10` |
 | The void | Core files of 26–243 lines, most under 140, and `state.js` at 505, which now holds the tabs and what they owe (a candidate to split, at `owed`); section rules in background, store and overlay; the overlay's CSS in its own file. | `src/overlay/overlay.css`; `src/shell/store.js:29` |
 | Simplicity and inner calm | No build step. One path through `update()`: load → change → find rungs due (a rung owed first) → show them → tally the day and what was drawn → save the signals and the tally in one `storage.local` write → keep the alarm → log the change's activity. | `src/shell/background.js:260–323` |
-| Not-separateness | The overlay speaks only words from the words system (its own lines are the moments `choose`, `thanks`, `leave`); nothing dead-ends (the old `'back'` choice is gone). Practice labels and hints are fixed text, named once. | `src/core/vocabulary.js:38`; `src/overlay/overlay.js:696, 667, 721`; `src/core/cue.js:62–75` |
+| Not-separateness | The overlay speaks only words from the words system (its own lines are the moments `choose`, `thanks`, `leave`); nothing dead-ends (the old `'back'` choice is gone). Practice labels and hints are fixed text, named once. | `src/core/vocabulary.js:38`; `src/overlay/overlay.js:704, 675, 730`; `src/core/cue.js:62–75` |
 
 ## Names, as equations
 
