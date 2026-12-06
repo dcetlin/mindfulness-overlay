@@ -100,7 +100,7 @@ const WALK_HINT = Object.freeze({
  */
 
 /**
- * @typedef {{ type: 'practice', practice: Practice, line?: string, openIn?: 'obsidian' }
+ * @typedef {{ type: 'practice', practice: Practice, line?: string, openIn?: 'obsidian', latched?: true }
  *   | { type: 'chosen-window', minutes?: number }
  *   | { type: 'keep-watching' }} Choice
  */

@@ -17,7 +17,7 @@
   // Bumped whenever create()'s hooks, the cue it reads or what the person
   // does with it change. After an update, an open tab still holds the old
   // copy's global; a newer page script must not pair with it.
-  const VERSION = 6;
+  const VERSION = 7;
   if (globalThis.mindfulnessOverlay?.version === VERSION) return;
 
   // What the shell hands the overlay (a cue) and what it hands back (a
@@ -44,6 +44,12 @@
   /** Keys a breath hold never takes: their jobs stay the browser's and the page's. */
   const LEFT_TO_BROWSER = new Set(['Tab', 'Escape', 'Shift', 'CapsLock']);
   const RING_C = 2 * Math.PI * RING_R;
+  /**
+   * The latch's fixed text, all in one place, so rewording it is one edit.
+   * hint: the line under the ring. mark: on the ring while latched. on, off:
+   * what the live region says as the latch takes, and as it ends.
+   */
+  const LATCH = Object.freeze({ hint: 'Shift to go hands free', mark: 'hands free', on: 'hands free', off: 'let go' });
 
   // ── the gate ─────────────────────────────────────────────────────────────
 
@@ -204,6 +210,15 @@
         host.dataset.rung = rung;
         host.dataset.card = card;
       },
+      /**
+       * Say a word through the stage's one live region, the whisper's, without
+       * drawing it. Said under a cover, where no whisper shows; close() takes
+       * it back.
+       * @param {string} text
+       */
+      say(text) {
+        if (!whisper.classList.contains('on')) whisper.textContent = text;
+      },
       /** @param {HTMLElement | null | undefined} el */
       focusSoon(el) {
         s.later(() => el?.focus({ preventScroll: true }), 300);
@@ -233,6 +248,7 @@
         cover.className = 'cover';
         if (coverOpen) {
           coverOpen = false;
+          if (!whisper.classList.contains('on')) whisper.textContent = ''; // a word said under the cover
           if (document.body) document.body.inert = bodyWasInert;
           if (focusBefore instanceof HTMLElement && focusBefore.isConnected) focusBefore.focus({ preventScroll: true });
           focusBefore = null;
@@ -418,10 +434,11 @@
     card.append(
       el('span', 'signal', breath ? breath.cardHint : cue.signalLine),
       el('p', 'phrase', breath ? breath.lines[0] ?? '' : cue.phrase),
-      holdRing(s, cue.holdSeconds, () => {
-        s.onChoice({ type: 'practice', practice: 'breath' });
+      holdRing(s, cue.holdSeconds, (latched) => {
+        s.onChoice({ type: 'practice', practice: 'breath', ...(latched ? { latched: true } : {}) });
         afterwards(s, cue, 'breath');
       }),
+      latchHint(),
     );
     // Invitation only: the choice is offered beside the ring after a moment.
     if (cue.topRung === 'invite' && !breath) {
@@ -432,6 +449,13 @@
     }
     s.cover.replaceChildren(card);
     s.focusSoon(card.querySelector('.ring'));
+  }
+
+  /** The line under the ring. Hidden from screen readers: the ring's own label says it. */
+  function latchHint() {
+    const hint = el('span', 'signal', LATCH.hint);
+    hint.setAttribute('aria-hidden', 'true');
+    return hint;
   }
 
   /**
@@ -449,22 +473,31 @@
    * jobs, as do Space and Enter on a focused button; Shift, Caps Lock, the
    * function keys and any key with Ctrl, Alt or Cmd are left to the browser.
    * Which key is held is never kept past the hold or sent anywhere.
+   *
+   * A key's hold can be latched: a fresh Shift while it fills clips it, like
+   * the clip on a petrol pump, and it fills on with no key held. Any fresh
+   * keydown unclips it and starts no hold of its own: if the hold's own key
+   * is still down, the hold is that key's again; otherwise the ring drains.
+   * A press on the stage unclips it and lets it go, wherever it lands: a
+   * press moves focus, which lets a key's hold go. Leaving lets a latched
+   * hold go as it does a held one. A pointer's hold has no latch.
    * @param {Stage} s
    * @param {number} seconds
-   * @param {() => void} onPassed
+   * @param {(latched: boolean) => void} onPassed  latched: it passed hands free
    */
   function holdRing(s, seconds, onPassed) {
     const ring = el('div', 'ring');
     ring.tabIndex = 0;
     ring.setAttribute('role', 'button');
-    ring.setAttribute('aria-label', `Hold any key, or press and hold, for ${seconds} seconds while you hold your breath`);
+    ring.setAttribute('aria-label', `Hold any key, or press and hold, for ${seconds} seconds while you hold your breath; ${LATCH.hint}`);
     ring.innerHTML = `<svg viewBox="0 0 180 180" aria-hidden="true"><circle class="ring-bg" cx="90" cy="90" r="${RING_R}"/>`
       + `<circle class="ring-fg" cx="90" cy="90" r="${RING_R}" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C}"/></svg>`
-      + `<div class="ring-label"><b></b><span>hold any key<br>or press and hold<br>while you hold</span></div>`;
+      + `<div class="ring-label"><b></b><span>hold any key<br>or press and hold<br>while you hold</span><i class="latch"></i></div>`;
     const fg = /** @type {SVGCircleElement} */ (ring.querySelector('.ring-fg'));
     const secs = /** @type {HTMLElement} */ (ring.querySelector('b'));
     const hint = /** @type {HTMLElement} */ (ring.querySelector('.ring-label span'));
     secs.textContent = String(seconds);
+    /** @type {HTMLElement} */ (ring.querySelector('.latch')).textContent = LATCH.mark;
 
     let held = 0;
     let frame = 0;
@@ -479,6 +512,19 @@
      */
     let owner = '';
     let filling = false;
+    /**
+     * latched == a key's hold, clipped by Shift: it fills with no key held.
+     * While latched, the owner's release leaves the hold ownerless (owner '')
+     * rather than ending it.
+     */
+    let latched = false;
+    /** @param {boolean} on */
+    const setLatched = (on) => {
+      if (latched === on) return;
+      latched = on;
+      ring.classList.toggle('latched', on);
+      s.say(on ? LATCH.on : LATCH.off);
+    };
     const tick = (now) => {
       const dt = (now - last) / 1000;
       last = now;
@@ -490,7 +536,10 @@
         frame = 0;
         filling = false;
         passed = true;
-        return onPassed();
+        const hadLatch = latched;
+        latched = false; // passed, not let go: nothing to say
+        ring.classList.remove('latched');
+        return onPassed(hadLatch);
       }
       frame = filling || held > 0 ? requestAnimationFrame(tick) : 0;
     };
@@ -507,6 +556,7 @@
     const letGo = () => {
       if (!filling) return;
       filling = false;
+      setLatched(false);
       ring.classList.remove('holding');
       if (held > 0) hint.textContent = 'begin again when ready';
     };
@@ -514,6 +564,11 @@
     const end = () => {
       letGo();
       owner = '';
+    };
+    /** Unclip: the hold is its own key's again if that is still down; else the ring drains. */
+    const unlatch = () => {
+      setLatched(false);
+      if (!owner) letGo();
     };
 
     ring.addEventListener('pointerdown', (e) => {
@@ -555,11 +610,22 @@
     window.addEventListener('keydown', (e) => {
       // A chord ends a key's hold: on a Mac, a key let go while Cmd is down
       // sends no keyup, and the hold would run on with nothing held.
-      if (owner && owner !== 'pointer' && chord(e)) {
+      if (chord(e) && (latched || (owner && owner !== 'pointer'))) {
         kept.delete(owner); // its keyup may never come
         return end();
       }
+      // Any fresh key unclips a latch and starts no hold of its own. A key
+      // the hold would hear is kept, as a hold's key is; the rest keep their jobs.
+      if (latched && !e.repeat) {
+        unlatch();
+        if (heard(e)) keep(e);
+        return;
+      }
       if (owner && keyOf(e) === owner) return keep(e);
+      if (e.key === 'Shift') {
+        if (!e.repeat && filling && owner && owner !== 'pointer') setLatched(true);
+        return;
+      }
       if (!heard(e)) return;
       keep(e);
       if (!e.repeat) start(keyOf(e));
@@ -567,8 +633,19 @@
     window.addEventListener('keyup', (e) => {
       if (!kept.delete(keyOf(e))) return;
       swallow(e);
-      if (keyOf(e) === owner) end();
+      if (keyOf(e) !== owner) return;
+      if (latched) owner = '';
+      else end();
     }, listen);
+    // A press anywhere on the stage lets a latch go, and is not a hold of its
+    // own: it stops here, ahead of the ring's own listener. The ring drains
+    // even if the hold's key is still down, as when focus moves; the key
+    // still owns its keyup.
+    s.root.addEventListener('pointerdown', (e) => {
+      if (!latched) return;
+      e.stopPropagation();
+      letGo();
+    }, { capture: true, signal: s.outside });
     // Focus moving lets a key's hold go; a press on the ring moves focus to
     // it, which must not let go of the press itself.
     s.root.addEventListener('focusout', () => owner === 'pointer' || letGo(), { signal: s.outside });

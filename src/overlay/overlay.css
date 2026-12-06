@@ -9,7 +9,7 @@
    .icon           a practice's line drawing, in the accent colour
    .keep           Keep watching, and how long it waits
    .waiting        a quiet button that can be pressed only after a wait
-   .ring           the breath hold */
+   .ring           the breath hold; .latched while it fills hands free (.latch, its mark) */
 :host{
   --surface:#ffffff; --ink:#1d2430; --muted:#5d6878; --line:#d5dae1;
   --breath:#3d6f86; --dim:rgba(22,30,42,.55); --dark:rgba(14,20,30,.86);
@@ -88,6 +88,10 @@
 .ring-label{font:13px/1.4 var(--f-mono);color:#cfdbe5;text-align:center;position:relative}
 .ring-label b{display:block;font:400 34px/1.2 var(--f-voice);color:var(--deep-ink)}
 .ring.holding .ring-bg{animation:swell 4s ease-in-out infinite}
+.latch{display:none}
+.ring.latched .ring-label span{display:none}
+.ring.latched .latch{display:inline-block;margin-top:4px;padding:1px 9px;border:1px solid var(--deep-breath);border-radius:999px;
+  font:12px/1.5 var(--f-mono);font-style:normal;color:var(--deep-breath)}
 @keyframes swell{50%{stroke:rgba(140,192,212,.34)}}
 .end{margin:0;font:26px/1.3 var(--f-voice);color:var(--deep-ink)}
 .choices{opacity:0;transition:opacity 1s ease}

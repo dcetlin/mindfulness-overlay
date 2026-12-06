@@ -76,6 +76,15 @@ test('an answer says how, and how long after the rung was drawn', () => {
   assert.deepEqual(answered, [{ at: T0 + 9000, site: 'x.com', kind: 'answer', rung: 'veil', how: 'posture', ms: 8000 }]);
 });
 
+test('a breath passed hands free says so on its answer; one held does not carry the field at all', () => {
+  let s = onTabAttention(onTabPage(emptyState(), 1, x(), 'home', T0).state, 1, true, T0).state;
+  s = onRungShown(s, 1, 'pause', T0 + 1000);
+  const latched = eventsOf({ before: s, after: onPractice(s), shown: [], answer: { tabId: 1, how: 'breath', latched: true }, now: T0 + 9000 });
+  assert.deepEqual(latched, [{ at: T0 + 9000, site: 'x.com', kind: 'answer', rung: 'pause', how: 'breath', ms: 8000, latched: true }]);
+  const held = eventsOf({ before: s, after: onPractice(s), shown: [], answer: { tabId: 1, how: 'breath' }, now: T0 + 9000 });
+  assert.ok(!('latched' in held[0]), 'absent, not false');
+});
+
 /** A veil seen on x.com in tab 1, drawn at T0 + 1000. */
 function veiled() {
   const s = onTabAttention(onTabPage(emptyState(), 1, x(), 'home', T0).state, 1, true, T0).state;
